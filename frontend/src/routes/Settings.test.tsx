@@ -11,7 +11,7 @@ import { App } from '../App'
 import { STATUS_URL } from '../config'
 import { es } from '../i18n/es'
 import { createAppRouter } from '../router'
-import { DEFAULT_VOCABULARY, wearVocabulary } from '../i18n/vocabulary'
+import { DEFAULT_VOCABULARY, wearVocabulary, type Vocabulary } from '../i18n/vocabulary'
 import { asRole } from '../test/access'
 
 const copy = es.admin.settings
@@ -110,6 +110,8 @@ type Stub = {
   activities?: Activity[]
   // An answer to every change of an activity, in place of the stub's own.
   changeActivity?: Answer
+  // The words the gym's first activity brings (#344), as the backend saves them.
+  firstWords?: Vocabulary
   // A monthly plan's anchor change quoted (#547); by default one member it would move.
   anchorQuote?: AnchorMoves
   // Every read of the plans after the first never answers (#558): what the list shows
@@ -139,6 +141,7 @@ function stubApi({
   plans: listed = [MONTHLY, TRIAL, OLD_CREDITS],
   activities = [BJJ],
   changeActivity,
+  firstWords,
   anchorQuote = ON_MONTHLY,
   holdPlans = false,
 }: Stub = {}) {
@@ -186,6 +189,7 @@ function stubApi({
     if (path === '/api/activities' && method === 'POST') {
       if (changeActivity) return changeActivity
       const made = { id: `a-${taught.length}`, class_types: 0, created_at: '2026-11-12T12:00:00Z', ...body } as Activity
+      if (firstWords && taught.length === 0) current = { ...current, vocabulary: firstWords }
       taught = [...taught, made].sort((a, b) => a.name.localeCompare(b.name))
       return { status: 201, body: made }
     }
@@ -695,6 +699,61 @@ describe('Ajustes: Gimnasio, actividades', () => {
     expect(offered.map((o) => o.textContent)).not.toContain('Judo')
   })
 
+  it('comes first, before the profile and the words, which have their own card', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/gimnasio')
+    await panel()
+    const settings = screen.getByRole('form', { name: gym.formLabel })
+    const cards = within(settings)
+      .getAllByRole('group')
+      .filter((card) => card.parentElement === settings)
+    expect(cards.slice(0, 3).map((card) => card.querySelector('legend')?.textContent)).toEqual([
+      activities.title,
+      gym.profile,
+      gym.vocabulary.title,
+    ])
+    expect(within(cards[2]!).getByLabelText(gym.vocabulary.place)).toBeInTheDocument()
+    expect(within(cards[1]!).queryByLabelText(gym.vocabulary.place)).not.toBeInTheDocument()
+    expect(within(cards[0]!).getByText(activities.hint)).toBeInTheDocument()
+  })
+
+  it('says which words the first activity brought, and the selects show them at once', async () => {
+    const climbing: Vocabulary = { place: 'gimnasio', members: 'socios', coach: 'instructor' }
+    const calls = stubApi({ activities: [], firstWords: climbing })
+    renderAt('/admin/ajustes/gimnasio')
+    const group = await panel()
+    const settings = screen.getByRole('form', { name: gym.formLabel })
+    expect(within(settings).getByLabelText(gym.vocabulary.place)).toHaveValue('academia')
+
+    await userEvent.selectOptions(within(group).getByRole('combobox', { name: activities.add }), 'Escalada')
+    await userEvent.click(within(group).getByRole('button', { name: activities.addSubmit }))
+
+    expect(await within(group).findByRole('status')).toHaveTextContent(
+      'Escalada agregada. La app ahora dice «gimnasio», «socios» e «instructor». Cámbialo en Palabras de la app.',
+    )
+    await waitFor(() => expect(within(settings).getByLabelText(gym.vocabulary.place)).toHaveValue('gimnasio'))
+    expect(within(settings).getByLabelText(gym.vocabulary.members)).toHaveValue('socios')
+    expect(within(settings).getByLabelText(gym.vocabulary.coach)).toHaveValue('instructor')
+    // Nothing was saved by the form: the words are the backend's.
+    expect(calls.some((c) => c.method === 'PATCH' && c.path === '/api/gym/settings')).toBe(false)
+  })
+
+  it('says only the activity added when the words stay', async () => {
+    stubApi({ activities: [] })
+    renderAt('/admin/ajustes/gimnasio')
+    const group = await panel()
+    await userEvent.selectOptions(within(group).getByRole('combobox', { name: activities.add }), 'Piano')
+    await userEvent.click(within(group).getByRole('button', { name: activities.addSubmit }))
+    expect(await within(group).findByRole('status')).toHaveTextContent(activities.added('Piano'))
+    expect(within(group).getByRole('status')).not.toHaveTextContent(gym.vocabulary.title)
+  })
+
+  it('agrees "y" and "e" with the last word', () => {
+    expect(activities.addedWords('Judo', { place: 'dojo', members: 'alumnos', coach: 'sensei' })).toBe(
+      'Judo agregada. La app ahora dice «dojo», «alumnos» y «sensei». Cámbialo en Palabras de la app.',
+    )
+  })
+
   it('says a name is taken', async () => {
     stubApi({ activities: [], changeActivity: { status: 409, body: { detail: 'taken' } } })
     renderAt('/admin/ajustes/gimnasio')
@@ -718,10 +777,19 @@ describe('Ajustes: Gimnasio, actividades', () => {
 
     await userEvent.click(within(group).getByRole('checkbox', { name: activities.usesGrades }))
     expect(await within(group).findByText(activities.gradesOff('BJJ'))).toBeInTheDocument()
+    expect(within(group).queryByRole('link', { name: activities.gradesLink })).not.toBeInTheDocument()
     await waitFor(async () => expect(await sectionLinks()).not.toContain('/admin/ajustes/graduacion'))
 
     await userEvent.click(within(group).getByRole('checkbox', { name: activities.usesGrades }))
     await within(group).findByText(activities.gradesOn('BJJ'))
+    // Says where Graduación is now, and it is there (#577).
+    expect(within(group).getByRole('status')).toHaveTextContent(
+      'BJJ usa grados. Configúralos en Ajustes › Graduación.',
+    )
+    expect(within(group).getByRole('link', { name: activities.gradesLink })).toHaveAttribute(
+      'href',
+      '/admin/ajustes/graduacion',
+    )
     await waitFor(async () => expect(await sectionLinks()).toContain('/admin/ajustes/graduacion'))
 
     await userEvent.click(within(group).getByRole('button', { name: activities.rename }))
@@ -808,6 +876,51 @@ describe('Ajustes: Gimnasio, datos de privacidad', () => {
     expect(within(settings).getByRole('link', { name: gym.privacyView })).toHaveAttribute('href', '/privacidad')
   })
 
+  it('starts from the terms accepted, and sends them only with Guardar', async () => {
+    const calls = stubApi({
+      settings: { body: { ...SETTINGS, privacy_from_terms: { legal_name: 'Academia Sur SpA', rut: '76432109-K' } } },
+    })
+    renderAt('/admin/ajustes/gimnasio')
+
+    const settings = await screen.findByRole('form', { name: gym.formLabel })
+    expect(within(settings).getByLabelText(gym.privacyLegalName)).toHaveValue('Academia Sur SpA')
+    expect(within(settings).getByLabelText(gym.privacyRut)).toHaveValue('76.432.109-K')
+    expect(within(settings).getByText(gym.privacyFromTerms)).toBeInTheDocument()
+
+    // Another change saves only itself: the values carried over are not saved unasked.
+    const grace = within(settings).getByLabelText(gym.graceDays)
+    await userEvent.clear(grace)
+    await userEvent.type(grace, '7')
+    await userEvent.click(within(settings).getByRole('button', { name: gym.submit }))
+    await within(settings).findByText(gym.saved)
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ grace_days: 7 }])
+  })
+
+  it('sends the carried values once the owner saves Privacidad, still editable', async () => {
+    const calls = stubApi({
+      settings: { body: { ...SETTINGS, privacy_from_terms: { legal_name: 'Academia Sur SpA', rut: '76432109-K' } } },
+    })
+    renderAt('/admin/ajustes/gimnasio')
+
+    const settings = await screen.findByRole('form', { name: gym.formLabel })
+    const name = within(settings).getByLabelText(gym.privacyLegalName)
+    await userEvent.type(name, ' Ltda')
+    await userEvent.type(within(settings).getByLabelText(gym.privacyEmail), 'privacidad@academiasur.cl')
+    await userEvent.click(within(settings).getByRole('button', { name: gym.submit }))
+
+    await within(settings).findByText(gym.saved)
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
+      {
+        privacy: {
+          legal_name: 'Academia Sur SpA Ltda',
+          rut: '76.432.109-K',
+          email: 'privacidad@academiasur.cl',
+          address: null,
+        },
+      },
+    ])
+  })
+
   it('shows the details set, and puts their refusals under their fields', async () => {
     const privacy = { legal_name: 'Academia Sur SpA', rut: '76432109-K', email: 'a@b.cl', address: 'Av. Siempre Viva 742', updated_on: '2026-11-10' }
     stubApi({
@@ -819,6 +932,7 @@ describe('Ajustes: Gimnasio, datos de privacidad', () => {
     const settings = await screen.findByRole('form', { name: gym.formLabel })
     expect(within(settings).getByLabelText(gym.privacyRut)).toHaveValue('76.432.109-K')
     expect(within(settings).getByLabelText(gym.privacyAddress)).toHaveValue('Av. Siempre Viva 742')
+    expect(within(settings).queryByText(gym.privacyFromTerms)).not.toBeInTheDocument()
     const email = within(settings).getByLabelText(gym.privacyEmail)
     await userEvent.clear(email)
     await userEvent.type(email, 'nada')

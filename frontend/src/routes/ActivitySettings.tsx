@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import {
   ACTIVITY_PRESETS,
@@ -12,11 +12,12 @@ import {
 import { blockKindsQuery } from '../api/blockKinds'
 import { ApiError } from '../api/client'
 import { gymSettingsQuery } from '../api/gym'
-import { myselfQuery } from '../api/me'
+import { myselfQuery, type MyRole } from '../api/me'
 import { useSubmit } from '../api/submit'
 import { Button } from '../components/Button'
 import { Input, Select } from '../components/Field'
 import { t } from '../i18n/es'
+import { sameWords } from '../i18n/vocabulary'
 import { Field } from './settingsForm'
 import { Loading } from '../components/Loading'
 import { Banner, cardClass, CheckRow, PlainList, SectionTitle } from '../components/Card'
@@ -55,6 +56,12 @@ function run(change: Change): Promise<Activity | void> {
 
 const taken = (error: unknown) => error instanceof ApiError && error.status === 409
 
+/** The status under the activities: what changed, and, once an activity grades, where
+ * Graduación now is (#577). */
+type Notice = { text: string; grading?: boolean }
+
+const gradesTurnedOn = (change: Change) => change.kind === 'grades' && change.usesGrades
+
 /**
  * "Actividades" in Ajustes › Gimnasio (#245): what the gym teaches, one or more, from
  * the presets or named by the gym, each with whether it grades. While one does, the
@@ -63,7 +70,7 @@ const taken = (error: unknown) => error instanceof ApiError && error.status === 
  */
 export function ActivitySettings() {
   const activities = useQuery(activitiesQuery)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const ref = useRef<HTMLFieldSetElement>(null)
   // Hoy's "Elegir actividades" links here (#573). The router looks for the hash as it
   // navigates, before Ajustes' settings are in and this card exists, so it is found here.
@@ -90,7 +97,19 @@ export function ActivitySettings() {
       )}
       {notice && (
         <Banner tone="done">
-          {notice}
+          <span>{notice.text}</span>
+          {notice.grading && (
+            <>
+              {' '}
+              <span>
+                {copy.gradesWhere}{' '}
+                <Link to="/admin/ajustes/graduacion" className="tap-link tap-link--inline activities__link">
+                  {copy.gradesLink}
+                </Link>
+                {copy.gradesEnd}
+              </span>
+            </>
+          )}
         </Banner>
       )}
     </fieldset>
@@ -112,14 +131,14 @@ function useRefresh() {
     ])
 }
 
-function ActivityList({ activities, onDone }: { activities: Activity[]; onDone: (message: string | null) => void }) {
+function ActivityList({ activities, onDone }: { activities: Activity[]; onDone: (notice: Notice | null) => void }) {
   const refresh = useRefresh()
   const [renaming, setRenaming] = useState<string | null>(null)
   const change = useSubmit({
     mutationFn: run,
     onSuccess: async (answer, variables) => {
       setRenaming(null)
-      onDone(messageOf(variables, answer))
+      onDone({ text: messageOf(variables, answer), grading: gradesTurnedOn(variables) })
       await refresh()
     },
   })
@@ -263,8 +282,10 @@ function onEnter(action: () => void) {
 }
 
 /** A preset not yet added, or "Otra" with a name; its "Usa grados" starts at the preset's. */
-function AddActivity({ activities, onDone }: { activities: Activity[]; onDone: (message: string | null) => void }) {
+function AddActivity({ activities, onDone }: { activities: Activity[]; onDone: (notice: Notice | null) => void }) {
   const refresh = useRefresh()
+  const queryClient = useQueryClient()
+  const words = () => queryClient.getQueryData<MyRole>(myselfQuery().queryKey)?.vocabulary
   const gradesId = useId()
   const have = new Set(activities.map((a) => a.name.toLowerCase()))
   const presets = ACTIVITY_PRESETS.filter((p) => !have.has(p.name.toLowerCase()))
@@ -278,8 +299,13 @@ function AddActivity({ activities, onDone }: { activities: Activity[]; onDone: (
       setChoice('')
       setName('')
       setUsesGrades(false)
-      onDone(copy.added(answer.name))
+      // The gym's first activity may bring the app's words (#344): read them again,
+      // and say which they are now, rather than let the menu change unsaid (#577).
+      const before = words()
       await refresh()
+      const after = words()
+      const changed = before && after && !sameWords(before, after)
+      onDone({ text: changed ? copy.addedWords(answer.name, after) : copy.added(answer.name) })
     },
   })
   const other = choice === OTHER

@@ -39,7 +39,7 @@ from app.legal import PROCESSOR_TERMS_VERSION, SERVICE_TERMS_VERSION
 from app.legal import terms as legal
 from app.legal.terms import PROCESSOR, SERVICE, Accepted, Text
 from app.notices import TERMS_ACCEPTED, Notice, Notices, Outcome, get_notices
-from app.permissions import TermsSession
+from app.permissions import TermsSession, standing_in_gym
 from app.schemas.terms import (
     TermsAcceptance,
     TermsAccepted,
@@ -75,6 +75,23 @@ async def app_values(session: AsyncSession, tenant: Tenant) -> tuple[str, dict[s
 
 async def acceptances(session: AsyncSession) -> list[Any]:
     return list((await session.execute(text("SELECT * FROM app_terms_acceptances()"))).all())
+
+
+async def accepted_identity(session: AsyncSession, tenant: Tenant) -> dict[str, str] | None:
+    """The razón social and RUT of the gym's latest acceptance in the app, for
+    Ajustes' Privacidad to start from (#577); None with none, or for anyone but the
+    titular, since `app_terms_acceptances` is theirs alone. That function reads only
+    the gym `app.gym_id` names, so another gym's acceptance is never read."""
+    standing = await standing_in_gym(session, tenant)
+    if standing is None or not standing.account_holder:
+        return None
+    for row in await acceptances(session):
+        if row.channel != "in_app":
+            continue
+        filled = row.filled or {}
+        if filled.get("legal_name") and filled.get("rut"):
+            return {"legal_name": str(filled["legal_name"]), "rut": str(filled["rut"])}
+    return None
 
 
 def latest(versions: list[str | None]) -> str | None:

@@ -564,3 +564,77 @@ def test_the_terms_endpoints_name_the_titular_as_their_gate() -> None:
 
     assert GATES[terms_session] == TITULAR
     assert terms_api.router.prefix == "/api/terms"
+
+
+# --- Privacidad starts from the terms accepted (#577) ------------------------------------
+
+SETTINGS = "/api/gym/settings"
+FROM_TERMS = {"legal_name": "Academia Norte SpA", "rut": "76123456-0"}
+
+
+@pg
+def test_privacidad_starts_from_the_terms_the_titular_accepted(
+    client: TestClient, db: Database
+) -> None:
+    gym = pending(db)
+    accepted(client, gym)
+    response = client.get(SETTINGS, headers=as_gym(gym))
+    assert response.status_code == 200, response.text
+    assert response.json()["privacy"] is None
+    assert response.json()["privacy_from_terms"] == FROM_TERMS
+    # Read, never saved: the gym's own privacy stays unset until Guardar.
+    stored = run(
+        db.admin_url,
+        lambda c: c.fetchval("SELECT settings ? 'privacy' FROM gym WHERE id = $1", gym),
+    )
+    assert stored is False
+
+
+@pg
+def test_the_latest_acceptance_is_the_one_carried(client: TestClient, db: Database) -> None:
+    gym = pending(db)
+    accepted(client, gym)
+    accepted(client, gym, filled={**FILLED, "legal_name": "Norte Dos SpA"})
+    got = client.get(SETTINGS, headers=as_gym(gym)).json()["privacy_from_terms"]
+    assert got == {**FROM_TERMS, "legal_name": "Norte Dos SpA"}
+
+
+@pg
+def test_a_gym_that_saved_its_own_privacy_sees_its_own(client: TestClient, db: Database) -> None:
+    gym = pending(db)
+    accepted(client, gym)
+    own = {
+        "legal_name": "Otra Razón SpA",
+        "rut": "76.432.109-K",
+        "email": "privacidad@norte.cl",
+    }
+    saved = client.patch(SETTINGS, json={"privacy": own}, headers=as_gym(gym))
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["privacy_from_terms"] is None
+    got = client.get(SETTINGS, headers=as_gym(gym)).json()
+    assert got["privacy"]["legal_name"] == "Otra Razón SpA"
+    assert got["privacy_from_terms"] is None
+
+
+@pg
+def test_another_gyms_acceptance_is_never_read(client: TestClient, db: Database) -> None:
+    norte, sur = pending(db), seed_gym(db, unique_slug("sur"))
+    accepted(client, norte)
+    # Sur's terms were accepted outside the app (`seed_gym`): nothing to start from,
+    # and Norte's, accepted in it, is not Sur's.
+    assert client.get(SETTINGS, headers=as_gym(sur)).json()["privacy_from_terms"] is None
+    # So does the settings' answer to a change.
+    changed = client.patch(SETTINGS, json={"grace_days": 4}, headers=as_gym(sur))
+    assert changed.json()["privacy_from_terms"] is None
+    assert client.get(SETTINGS, headers=as_gym(norte)).json()["privacy_from_terms"] == FROM_TERMS
+
+
+@pg
+def test_only_the_titular_gets_the_terms_values(client: TestClient, db: Database) -> None:
+    gym = pending(db)
+    accepted(client, gym)
+    admin = staff(db, gym, "admin")
+    response = client.get(SETTINGS, headers=as_gym(gym, admin))
+    # An admin reads the settings as before, without the titular's acceptance.
+    assert response.status_code == 200, response.text
+    assert response.json()["privacy_from_terms"] is None

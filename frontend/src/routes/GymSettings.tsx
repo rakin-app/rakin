@@ -58,6 +58,9 @@ type Drafts = {
 
 function draftsOf(settings: Settings): Drafts {
   const account = settings.bank_account
+  // With none saved, Privacidad starts from the terms accepted (#577): the form's
+  // starting point, so it is sent only once the owner saves Privacidad.
+  const privacy = settings.privacy ?? settings.privacy_from_terms
   return {
     name: settings.name,
     timezone: settings.timezone,
@@ -75,8 +78,8 @@ function draftsOf(settings: Settings): Drafts {
       email: account?.email ?? '',
     },
     privacy: {
-      legal_name: settings.privacy?.legal_name ?? '',
-      rut: settings.privacy ? t.common.rut(settings.privacy.rut) : '',
+      legal_name: privacy?.legal_name ?? '',
+      rut: privacy ? t.common.rut(privacy.rut) : '',
       email: settings.privacy?.email ?? '',
       address: settings.privacy?.address ?? '',
     },
@@ -209,6 +212,9 @@ function GymForm({ settings }: { settings: Settings }) {
 
   return (
     <form ref={formRef} className="settings__form settings__form--panels" aria-label={copy.formLabel} onSubmit={submit} noValidate>
+      {/* What the gym teaches comes first: its first activity sets the words below (#577). */}
+      <ActivitySettings />
+
       <fieldset className={cardClass({}, 'settings__card')}>
         <SectionTitle as="legend" className="settings__legend">{copy.profile}</SectionTitle>
         <Field label={copy.name} error={errorOf('name', drafts.name)}>
@@ -240,10 +246,12 @@ function GymForm({ settings }: { settings: Settings }) {
             </Select>
           )}
         </Field>
-        <VocabularyFields words={drafts.vocabulary} onChange={setWords} />
       </fieldset>
 
-      <ActivitySettings />
+      <fieldset className={cardClass({}, 'settings__card')}>
+        <SectionTitle as="legend" className="settings__legend">{copy.vocabulary.title}</SectionTitle>
+        <VocabularyFields words={drafts.vocabulary} onChange={setWords} />
+      </fieldset>
 
       <LogoSettings settings={settings} />
 
@@ -404,6 +412,7 @@ function GymForm({ settings }: { settings: Settings }) {
       <fieldset className={cardClass({}, 'settings__card')} id="privacidad">
         <SectionTitle as="legend" className="settings__legend">{copy.privacy}</SectionTitle>
         <p className="settings__hint">{copy.privacyHint}</p>
+        {!settings.privacy && settings.privacy_from_terms && <p className="settings__hint">{copy.privacyFromTerms}</p>}
         <Field label={copy.privacyLegalName} error={privacyError('legal_name')}>
           {(props) => (
             <Input

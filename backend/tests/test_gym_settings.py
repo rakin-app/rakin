@@ -157,6 +157,8 @@ def test_a_new_gym_reads_the_defaults(client: TestClient, db: Database) -> None:
         "channels": {"whatsapp": True},
         "bank_account": None,
         "privacy": None,
+        # Its terms were accepted outside the app (`seed_gym`): nothing to start from.
+        "privacy_from_terms": None,
         "vocabulary": TODAYS_WORDS,
         # Resumen del mes by email (#507): on until turned off.
         "summary_email": True,
@@ -185,6 +187,7 @@ def test_a_change_is_read_back_and_stored(client: TestClient, db: Database) -> N
         "logo": None,
         "bank_account": BANK_STORED,
         "privacy": None,
+        "privacy_from_terms": None,
         "vocabulary": TODAYS_WORDS,
     }
     assert response.json() == expected

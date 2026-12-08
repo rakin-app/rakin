@@ -669,6 +669,12 @@
 /* Ajustes › Gimnasio › Actividades (#245): one row each, its name, "Usa grados" and its
  * actions, wrapping under the name on a phone; then the way to add one. */
 
+/* "Ajustes › Graduación" inside the status line (#577): a link in a sentence. */
+.activities__link {
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+}
+
 .activities__item {
   display: flex;
   flex-wrap: wrap;

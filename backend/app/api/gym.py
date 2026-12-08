@@ -23,7 +23,9 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
 from fastapi import status as http
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.terms import accepted_identity
 from app.domain.dates import gym_today
 from app.domain.vocabulary import stored
 from app.hosts import Hosts
@@ -41,7 +43,7 @@ from app.logos import (
     new_version,
 )
 from app.permissions import AdminSession
-from app.schemas.gym import SETTINGS_KEYS, GymSettings, GymSettingsUpdate
+from app.schemas.gym import SETTINGS_KEYS, GymSettings, GymSettingsUpdate, PrivacyFromTerms
 from app.tenancy import Tenant, current_tenant
 
 logger = logging.getLogger(__name__)
@@ -51,6 +53,16 @@ router = APIRouter(prefix="/api/gym", tags=["gym"])
 COLUMNS = "id, name, slug, timezone, theme, logo_version, settings"
 
 TOO_LARGE = HTTPException(http.HTTP_413_CONTENT_TOO_LARGE, "logo_too_large")
+
+
+async def _with_terms(session: AsyncSession, tenant: Tenant, settings: GymSettings) -> GymSettings:
+    """`settings`, with what Privacidad starts from while the gym has saved none (#577)."""
+    if settings.privacy is not None:
+        return settings
+    found = await accepted_identity(session, tenant)
+    if found is None:
+        return settings
+    return settings.model_copy(update={"privacy_from_terms": PrivacyFromTerms(**found)})
 
 
 def _settings(request: Request, row: Any) -> GymSettings:
@@ -77,7 +89,7 @@ async def get_settings(
             text(f"SELECT {COLUMNS} FROM gym WHERE id = :id"), {"id": tenant.gym_id}
         )
     ).one()
-    return _settings(request, row)
+    return await _with_terms(session, tenant, _settings(request, row))
 
 
 @router.patch("/settings")
@@ -116,7 +128,7 @@ async def update_settings(
     if "theme" in columns:
         # The pages shown before sign-in wear it at once, not when the kept copy expires.
         request.app.state.gym_lookup.forget(row.slug)
-    return _settings(request, row)
+    return await _with_terms(session, tenant, _settings(request, row))
 
 
 async def _body(request: Request, content_length: int | None) -> bytes:
@@ -163,7 +175,7 @@ async def _set_logo(
         background.add_task(_delete_logo, store, tenant.gym_id, previous)
     # The pages shown before sign-in show it at once, not when the kept copy expires.
     request.app.state.gym_lookup.forget(row.slug)
-    return _settings(request, row)
+    return await _with_terms(session, tenant, _settings(request, row))
 
 
 @router.put("/logo")
