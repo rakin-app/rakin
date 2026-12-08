@@ -174,7 +174,9 @@ export function PlanSettings() {
       )}
       {editing === 'new' && <PlanForm programs={programList} onCancel={() => setEditing(null)} onDone={done} />}
       {plans.data.length === 0 ? (
-        <p className="settings__note">{copy.empty}</p>
+        <p className="settings__note">
+          <strong>{copy.emptyTitle}</strong> {copy.empty}
+        </p>
       ) : (
         <Card as="ul" flush className="settings__card settings__card--rows settings__menu">
           {plans.data.map((plan) => {

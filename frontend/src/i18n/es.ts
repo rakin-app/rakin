@@ -27,6 +27,9 @@ const MONTHS = [
 
 // Under a free-text note or reason: a gym may not keep health data, even with consent
 // (art. 16 bis, #384).
+/** "y" before a word, "e" where that word starts with an i sound: "hora e instructor" (#574). */
+const and = (word: string) => (/^h?i(?![aeiouáéíóú])/i.test(word) ? `e ${word}` : `y ${word}`)
+
 const NO_HEALTH = 'Sin datos de salud: ni lesiones ni enfermedades.'
 
 // Where someone stands on a requirement (#349), on the ficha and the student page.
@@ -2239,12 +2242,20 @@ export const es = {
         cancelled: 'Cancelada',
         present: (n: number) => (n === 1 ? '1 presente' : `${n} presentes`),
       },
+      // For who sets the gym up, while the schedule has no class (#574): where classes come from.
+      noSchedule: {
+        title: 'Todavía no hay clases en el horario.',
+        body: 'Las clases de cada semana se crean en Ajustes › Horario, y aparecen aquí dos semanas antes.',
+        link: 'Ir al horario',
+      },
       // From 1024px: the week the day is in, and the class picked in it.
       week: {
         title: 'Semana',
         range: (from: string, to: string) => `${from} – ${to}`,
         error: 'No pudimos cargar este día.',
         empty: 'Sin clases.',
+        // A week with no class at all (#574): one line above it, not seven "Sin clases.".
+        emptyWeek: 'Todavía no hay clases esta semana.',
         picked: 'Clase elegida',
         pick: 'Elige una clase de la semana para ver su asistencia.',
         cancelled: 'Esta clase está cancelada.',
@@ -2342,7 +2353,7 @@ export const es = {
       descriptions: {
         gym: 'Nombre, cobro, cuenta bancaria y privacidad.',
         plans: 'Lo que vendes: mensualidades, packs y clases de prueba.',
-        programs: 'Tus programas y sus tipos de clase.',
+        programs: 'Cómo se agrupan tus clases y tus planes.',
         schedule: 'Las clases de cada semana y los días cerrados.',
         tags: 'Los focos que se repiten en las clases, y sus horas.',
         blocks: 'Las partes de una clase en el timer.',
@@ -2534,8 +2545,10 @@ export const es = {
       plans: {
         title: 'Planes',
         error: 'No pudimos cargar los planes.',
+        // What goes here, and which kind to start with (#574).
+        emptyTitle: 'Todavía no hay planes.',
         get empty() {
-          return `Todavía no hay planes. Crea el primero para inscribir ${w.members}.`
+          return `La mayoría de ${w.placeIs('los', 'las')} ${w.places} parte con un plan Mensual y una Prueba. Crea el primero para inscribir ${w.members}.`
         },
         add: 'Nuevo plan',
         edit: 'Editar',
@@ -2672,17 +2685,30 @@ export const es = {
       },
       programs: {
         title: 'Programas y clases',
-        error: 'No pudimos cargar los programas y las clases.',
-        empty: 'Todavía no hay programas. Crea uno, como Adultos o Niños, y luego sus clases.',
+        error: 'No pudimos cargar los programas y los tipos de clase.',
+        // Above the programs (#574): a program, its class types, and where day and time go.
+        // "Clase" alone is a dated class; here it is always "tipo de clase".
+        intro: {
+          before: 'Un ',
+          program: 'programa',
+          middle: ' agrupa clases y planes (Adultos, Niños, Competencia). Dentro de cada uno van sus ',
+          classTypes: 'tipos de clase',
+          after: ': lo que das, sin día ni hora. El día y la hora van en ',
+          schedule: 'Horario',
+          end: '.',
+        },
+        empty: 'Todavía no hay programas. Crea uno, como Adultos o Niños, y luego sus tipos de clase.',
         add: 'Nuevo programa',
         rename: 'Renombrar',
         edit: 'Editar',
         deactivate: 'Desactivar',
         reactivate: 'Reactivar',
         inactive: 'Inactivo',
-        noClassTypes: 'Este programa todavía no tiene clases.',
-        addClassType: 'Nueva clase',
-        classTypesLabel: (program: string) => `Clases de ${program}`,
+        noClassTypes: 'Este programa todavía no tiene tipos de clase.',
+        addClassType: 'Nuevo tipo de clase',
+        classTypesLabel: (program: string) => `Tipos de clase de ${program}`,
+        // Over a program's Desactivar, when it has no plan and no class type (#574).
+        unusedHint: (name: string) => `¿No usas ${name}? Desactívalo: deja de aparecer al crear planes y clases.`,
         // What one attendance takes off a pack of classes (#177: "clase", not "crédito").
         credits: (n: number) => (n === 0 ? 'No descuenta clases' : n === 1 ? 'Descuenta 1 clase' : `Descuenta ${n} clases`),
         get openMat() {
@@ -2697,9 +2723,9 @@ export const es = {
           name: 'Nombre del programa',
         },
         classTypeForm: {
-          create: (program: string) => `Nueva clase en ${program}`,
+          create: (program: string) => `Nuevo tipo de clase en ${program}`,
           edit: (name: string) => `Editar ${name}`,
-          name: 'Nombre de la clase',
+          name: 'Nombre',
           program: 'Programa',
           inactiveProgram: (name: string) => `${name} (desactivado)`,
           creditCost: 'Clases que descuenta',
@@ -2722,7 +2748,7 @@ export const es = {
           },
           activity: 'Actividad',
           get activityHint() {
-            return `Opcional: a qué actividad ${w.ofThePlace} pertenece esta clase.`
+            return `Opcional: a qué actividad ${w.ofThePlace} pertenece este tipo de clase.`
           },
           noActivity: 'Ninguna',
         },
@@ -2732,7 +2758,7 @@ export const es = {
         invalid: 'Revisa los campos marcados.',
         failed: 'No pudimos guardar. Inténtalo de nuevo.',
         programTaken: 'Ya hay un programa con ese nombre.',
-        classTypeTaken: 'Este programa ya tiene una clase con ese nombre.',
+        classTypeTaken: 'Este programa ya tiene un tipo de clase con ese nombre.',
         range: { credit_cost: 'Entre 0 y 100 clases.' } as Record<string, string>,
         value: {
           unknown_program: 'Ese programa no existe.',
@@ -2743,15 +2769,19 @@ export const es = {
         programDeactivated: (name: string) =>
           `Programa ${name} desactivado. Sus clases y planes lo mantienen, pero no se le pueden agregar nuevos.`,
         programReactivated: (name: string) => `Programa ${name} reactivado.`,
-        classTypeCreated: (name: string) => `Clase ${name} creada.`,
-        classTypeSaved: (name: string) => `Clase ${name} guardada.`,
-        classTypeDeactivated: (name: string) => `Clase ${name} desactivada. Las clases ya dadas la mantienen.`,
-        classTypeReactivated: (name: string) => `Clase ${name} reactivada.`,
+        // What comes next (#574): the schedule, or Entrada for open access, which has none.
+        classTypeCreated: (name: string) => `Tipo de clase ${name} creado. Ponlo en el horario para que aparezca en Clases.`,
+        openAccessCreated: (name: string) => `Tipo de clase ${name} creado. Las visitas se marcan en Entrada.`,
+        toSchedule: 'Ir al horario',
+        classTypeSaved: (name: string) => `Tipo de clase ${name} guardado.`,
+        classTypeDeactivated: (name: string) => `Tipo de clase ${name} desactivado. Las clases ya dadas lo mantienen.`,
+        classTypeReactivated: (name: string) => `Tipo de clase ${name} reactivado.`,
       },
       schedule: {
         title: 'Horario',
-        intro:
-          'Las clases fijas de cada semana. Rakin las crea con dos semanas de anticipación, así aparecen en Clases antes de empezar.',
+        get intro() {
+          return `Las clases de cada semana, con día, hora ${and(w.coach)}. Rakin las crea con dos semanas de anticipación en Clases. Los tipos de clase de Acceso libre no van aquí: se marcan en Entrada.`
+        },
         error: 'No pudimos cargar el horario.',
         empty: 'Todavía no hay clases fijas.',
         add: 'Nueva clase fija',
@@ -2782,11 +2812,21 @@ export const es = {
           time: 'Hora',
           duration: 'Duración (min)',
           badDuration: 'La duración va de 1 a 1440 minutos.',
-          coach: 'Coach',
+          // The gym's own word for its coaches (#574): "Instructor", "Profe".
+          get coach() {
+            return w.Coach
+          },
+          // Invited people are on the team before they first sign in (#574).
+          coachHint: 'Tu equipo, incluso quienes todavía no entran. ¿Falta alguien? ',
+          toStaff: 'Invítalo en Equipo.',
           topic: 'Tema (opcional)',
-          topicHint: 'El tema con que parte cada clase; el coach lo puede cambiar.',
+          get topicHint() {
+            return `El tema con que parte cada clase; ${w.theCoach} lo puede cambiar.`
+          },
           tags: 'Etiquetas (opcional)',
-          tagsHint: 'Las etiquetas con que parte cada clase; el coach las puede cambiar.',
+          get tagsHint() {
+            return `Las etiquetas con que parte cada clase; ${w.theCoach} las puede cambiar.`
+          },
           archivedTag: 'Una de las etiquetas está archivada: quítala.',
           validFrom: 'Desde',
           fromDate: 'A partir de',
@@ -2795,6 +2835,7 @@ export const es = {
           validToHint: 'Vacío: todas las semanas.',
           endsTooSoon: 'Termina antes de empezar.',
           noClassTypes: 'Primero crea un tipo de clase en Programas y clases.',
+          toPrograms: 'Ir a Programas y clases',
           afterEnd: 'Esta clase fija ya terminó en esa fecha.',
           get openMatPlan() {
             return `Una clase de tipo ${w.OpenMat} es un solo bloque de ${w.practice}, y alguna de las próximas clases tiene otro registro en el timer. Corrígelo antes.`
@@ -2909,7 +2950,7 @@ export const es = {
       staff: {
         title: 'Equipo',
         error: 'No pudimos cargar el equipo.',
-        intro: 'Quién está en el equipo y qué puede hacer.',
+        intro: 'Quién está en el equipo y qué puede hacer. Cada persona entra con su correo, sin contraseña.',
         add: 'Invitar',
         // What each permission is called in Cargos and "Puede:", with its line of help.
         permissions: {
@@ -3086,7 +3127,8 @@ export const es = {
           rut: 'RUT no válido: revisa el dígito verificador.',
           email: 'Correo no válido.',
         } as Record<string, string>,
-        invited: (name: string, email: string) => `Invitamos a ${name}. Le llegará un link a ${email}.`,
+        invited: (name: string, email: string) =>
+          `Invitamos a ${name}. Le llegará un link a ${email}. Ya puedes ponerlo en el horario.`,
         actionFailed: 'No pudimos hacer el cambio. Inténtalo de nuevo.',
       },
       joinLink: {
