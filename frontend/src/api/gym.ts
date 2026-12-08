@@ -26,6 +26,9 @@ export type GymSettings = {
   bank_account: BankAccount | null
   // What the privacy notice names the gym by (#168); the join link works only once set.
   privacy: (Privacy & { updated_on: string }) | null
+  // While `privacy` is unset, the razón social and RUT of the terms the titular accepted
+  // in the app (#577), which Privacidad starts from; `null` otherwise, and for an admin.
+  privacy_from_terms?: { legal_name: string; rut: string } | null
   // What the screens call the gym, its members and its coach (#344).
   vocabulary: Vocabulary
   // Resumen del mes by email to the titular, on the first days of each month (#507).

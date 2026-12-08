@@ -5,7 +5,7 @@
  */
 
 import type { MembershipStatus } from '../api/people'
-import { w } from './vocabulary'
+import { COACH_NOUNS, MEMBER_NOUNS, PLACE_NOUNS, w, type Vocabulary } from './vocabulary'
 
 // A word per membership status, where only some of them need one.
 type Statuses = Partial<Record<MembershipStatus, string>>
@@ -2398,6 +2398,8 @@ export const es = {
         // What the gym calls itself, its members and its coach (#344), each from a list
         // (`vocabulary.ts`). The first activity picks them; saved here, they stay.
         vocabulary: {
+          // Its own card, after Actividades, whose first one picks them (#577).
+          title: 'Palabras de la app',
           place: 'Cómo se llama tu lugar',
           members: 'Cómo llamas a tus miembros',
           coach: 'Cómo llamas a quien enseña',
@@ -2419,7 +2421,7 @@ export const es = {
         activities: {
           title: 'Actividades',
           get hint() {
-            return `Lo que enseña tu ${w.place}: una o varias. Los grados (cinturones, niveles) aparecen en la app solo si una actividad los usa.`
+            return `Lo que enseña tu ${w.place}: una o varias. Con la primera elegimos las palabras de la app, que cambias abajo. Si una actividad usa grados (cinturones, niveles), aparece la sección Graduación.`
           },
           none: 'Todavía no hay actividades.',
           usesGrades: 'Usa grados (cinturones, niveles)',
@@ -2441,10 +2443,23 @@ export const es = {
               ? `¿Quitar ${name}? Sus tipos de clase quedan, sin actividad.`
               : `¿Quitar ${name}?`,
           added: (name: string) => `${name} agregada.`,
+          // The first activity brought other words (#577): say which, and where they change.
+          addedWords: (name: string, words: Vocabulary) => {
+            const place = PLACE_NOUNS[words.place].one
+            const members = MEMBER_NOUNS[words.members].many
+            const coach = COACH_NOUNS[words.coach].one
+            // "y" turns "e" before an i- sound: «socios» e «instructor».
+            const and = /^h?i/i.test(coach) ? 'e' : 'y'
+            return `${name} agregada. La app ahora dice «${place}», «${members}» ${and} «${coach}». Cámbialo en Palabras de la app.`
+          },
           removed: (name: string) => `${name} quitada.`,
           renamed: (name: string) => `Ahora se llama ${name}.`,
           gradesOn: (name: string) => `${name} usa grados.`,
           gradesOff: (name: string) => `${name} no usa grados.`,
+          // After a "usa grados", where Graduación now is (#577), the place a link.
+          gradesWhere: 'Configúralos en',
+          gradesLink: 'Ajustes › Graduación',
+          gradesEnd: '.',
           taken: 'Ya hay una actividad con ese nombre.',
           required: 'Escribe el nombre.',
           failed: 'No pudimos guardar el cambio. Inténtalo de nuevo.',
@@ -2505,6 +2520,8 @@ export const es = {
         get privacyHint() {
           return `${w.ThePlace} es responsable de los datos de sus ${w.members} (Ley 21.719). Estos datos completan su política de privacidad, que se enlaza en el formulario de inscripción y en la página ${w.ofTheMember}. El link de inscripción funciona solo con ellos.`
         },
+        // While the gym has saved none, Privacidad starts from the terms accepted (#577).
+        privacyFromTerms: 'Los tomamos de los términos que aceptaste.',
         privacyLegalName: 'Razón social',
         get privacyRut() {
           return `RUT ${w.ofThePlace}`

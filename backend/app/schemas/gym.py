@@ -112,6 +112,14 @@ class StoredPrivacy(Privacy):
     updated_on: date
 
 
+class PrivacyFromTerms(BaseModel):
+    """The razón social and RUT of the terms the titular accepted (#577), which
+    Privacidad starts from while the gym has saved none of its own."""
+
+    legal_name: str
+    rut: str
+
+
 class GymSettings(BaseModel):
     name: str
     # The gym's address in URLs; set when the gym is created, not editable here.
@@ -130,6 +138,9 @@ class GymSettings(BaseModel):
     channels: Channels
     bank_account: BankAccount | None
     privacy: StoredPrivacy | None
+    # While `privacy` is unset, what the titular's latest acceptance in the app says
+    # (`app.api.terms.accepted_identity`); never saved by being read. None otherwise.
+    privacy_from_terms: PrivacyFromTerms | None = None
     vocabulary: Vocabulary
     # Resumen del mes by email to the titular (#507).
     summary_email: bool
