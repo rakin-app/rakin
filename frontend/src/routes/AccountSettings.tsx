@@ -7,6 +7,7 @@ import { Banner, Card, ListRow, listRowClass, ListRowContent } from '../componen
 import { ChevronRightIcon, SignOutIcon, StatusIcon } from '../components/icons'
 import { STATUS_URL } from '../config'
 import { t } from '../i18n/es'
+import { MyAppointments } from './MyAppointments'
 import { SectionHead } from './settingsForm'
 import { setupDoneKey, writeSetup } from './setupMemory'
 
@@ -17,7 +18,8 @@ const copy = t.admin.settings.account
  * is where signing out lives, so the bottom bar keeps to five tabs (#177); the desktop
  * sidebar keeps its own. So is "Mi página", for staff who also train (#214), and
  * "Estado del servicio", the public uptime page in a new tab (#519). "Ver primeros pasos"
- * brings back Hoy's first steps after their "Ocultar" (#573).
+ * brings back Hoy's first steps after their "Ocultar" (#573). "Tus cargos" lets an officer
+ * choose the contact members see with each public role they hold (#312).
  */
 export function AccountSettings() {
   const me = useQuery(myselfQuery())
@@ -46,6 +48,7 @@ export function AccountSettings() {
           <ListRowContent title={t.nav.status} detail={t.nav.statusLine} trailing={<StatusIcon />} />
         </a>
       </Card>
+      <MyAppointments />
       {signOut.isError && (
         <Banner tone="error">
           {t.signOut.failed}

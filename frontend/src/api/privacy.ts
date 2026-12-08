@@ -28,7 +28,7 @@ export type Privacy = Omit<PrivacyNotice, 'gym' | 'gym_logo' | 'updated_on' | 'h
 // or the gym's details, whichever is later. Change it with the text, and the API's copy
 // with it (backend `app.schemas.privacy.TEMPLATE_UPDATED_ON`, which a test holds equal):
 // what someone accepts names it, and the API refuses an older one (#370).
-export const TEMPLATE_UPDATED_ON = '2026-11-15'
+export const TEMPLATE_UPDATED_ON = '2026-12-08'
 
 /** The notice's "last updated": its text's date or the gym's details', the later. */
 export function lastUpdated(notice: PrivacyNotice): string {

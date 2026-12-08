@@ -115,6 +115,7 @@ function NoticeText({ notice }: { notice: PrivacyNotice }) {
 
       <h2 className="privacy__heading">{copy.purposeTitle}</h2>
       <List items={copy.purpose} />
+      <p>{copy.officers}</p>
       <p>{copy.purposeAfter}</p>
 
       <h2 className="privacy__heading">{copy.basisTitle}</h2>

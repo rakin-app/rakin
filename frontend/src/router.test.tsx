@@ -362,6 +362,43 @@ describe('staff who also train (#214)', () => {
     expect(status).toHaveAttribute('target', '_blank')
   })
 
+  it('takes a coach who holds a role members see to Cuenta\'s "Tus cargos", from the sidebar and the phone\'s menu (#312)', async () => {
+    stubApi((path) => {
+      if (path === '/api/me/role') {
+        return { status: 200, body: { ...asRole('coach'), person_id: 'me', name: 'Felipe', email: null, gym_name: 'Academia Sur', student_page: false } }
+      }
+      if (path === '/api/me/appointments') {
+        const coach = { id: 'st-1', title_name: 'Coach', public: true, starts_on: '2026-03-01', ends_on: null, public_contact: null }
+        return { status: 200, body: { appointments: [coach], has_email: false, has_phone: true } }
+      }
+      return { status: 404 }
+    })
+    const router = renderAt('/admin')
+    const nav = await screen.findByRole('navigation', { name: es.nav.label })
+    expect(await within(nav).findByRole('link', { name: es.nav.myRoles })).toHaveAttribute('href', '/admin/ajustes/cuenta')
+
+    const account = screen.getByRole('button', { name: es.nav.account })
+    await userEvent.click(account)
+    const menu = document.getElementById(account.getAttribute('aria-controls')!)!
+    await userEvent.click(within(menu).getByRole('link', { name: es.nav.myRoles }))
+
+    expect(router.state.location.pathname).toBe('/admin/ajustes/cuenta')
+    // Their own section, with no way to the gym's others.
+    const roles = await screen.findByRole('region', { name: es.admin.settings.account.appointments.title })
+    expect(within(roles).getByRole('group', { name: es.admin.settings.account.appointments.contact('Coach') })).toBeInTheDocument()
+    expect(screen.queryByText(es.admin.settings.adminsOnly)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: es.admin.settings.backLabel })).not.toBeInTheDocument()
+  })
+
+  it('gives a coach who holds no public role no "Tus cargos"', async () => {
+    signedInAs('coach', false)
+    renderAt('/admin')
+    const nav = await screen.findByRole('navigation', { name: es.nav.label })
+    await within(nav).findByRole('link', { name: es.nav.status })
+
+    expect(within(nav).queryByRole('link', { name: es.nav.myRoles })).not.toBeInTheDocument()
+  })
+
   it('shows a member no "Estado del servicio" (#519)', async () => {
     signedInAs(null, true)
     renderAt('/me')

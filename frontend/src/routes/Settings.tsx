@@ -82,7 +82,8 @@ function sectionOf(pathname: string): Section | undefined {
 
 /**
  * "Ajustes": the gym's configuration, one section per route under it. Owner and admin
- * only, as the API is; a coach is told so and nothing is asked of the API.
+ * only, as the API is; a coach is told so and nothing is asked of the API. Cuenta, the
+ * person's own, opens to anyone on the team, with no way to the others (#312).
  *
  * On a phone it opens on a list of the sections, each with its line, and a section's
  * page has a way back to it (#177): a row of nine tabs hid most of them off the side.
@@ -93,6 +94,10 @@ export function Settings() {
   const desktop = useDesktop()
   const section = sectionOf(useRouterState({ select: (state) => state.location.pathname }))
   usePageTitle(section?.label ?? copy.title)
+  const manages = managesGym(access.data)
+  // Cuenta is the person's own, not the gym's: anyone on the team opens it, to choose the
+  // contact members see with their roles (#312). The other sections stay the gym's.
+  const ownOnly = !manages && access.isSuccess && section?.path === 'cuenta'
   // A phone's section page is titled by its section, under a way back to the list.
   const inSection = !desktop && section !== undefined
 
@@ -100,10 +105,14 @@ export function Settings() {
     <div className="settings">
       <PageContainer>
         <PageHeader
-          title={inSection ? section.label : copy.title}
-          back={inSection && <BackLink to="/admin/ajustes" label={copy.backLabel} />}
+          title={(inSection || ownOnly) && section ? section.label : copy.title}
+          back={inSection && !ownOnly && <BackLink to="/admin/ajustes" label={copy.backLabel} />}
         />
-        {managesGym(access.data) ? (
+        {ownOnly ? (
+          <div className="settings__body">
+            <Outlet />
+          </div>
+        ) : manages ? (
           <>
             {desktop && <SectionTabs current={section} />}
             <div className="settings__body">

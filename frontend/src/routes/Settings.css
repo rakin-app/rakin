@@ -738,3 +738,8 @@
 .settings__card--anchor {
   scroll-margin-top: var(--space-4);
 }
+
+/* "Tus cargos" (#312): a role, its term and the contact shown with it, stacked. */
+.my-appointment .segmented {
+  margin-top: var(--space-2);
+}

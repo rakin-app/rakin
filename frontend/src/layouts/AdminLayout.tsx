@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useSignOut } from '../api/auth'
+import { myAppointmentsQuery } from '../api/board'
 import { managesGym, myAccessQuery, myselfQuery, readsExpenses, readsLedger } from '../api/me'
 import { pendingCountQuery } from '../api/proofs'
 import { useTimerSync } from '../api/sessionBlocks'
@@ -11,6 +12,7 @@ import { RakinLogo } from '../components/RakinLogo'
 import {
   ClassesIcon,
   FinancesIcon,
+  MailIcon,
   MyPageIcon,
   PaymentsIcon,
   SettingsIcon,
@@ -155,6 +157,9 @@ function AdminShell() {
   // A coach's phone has no Ajustes: "Mi página" is a tab of their bar, and signing out is
   // in the top bar's account menu. Only once the role is known, so nothing flashes in.
   const coach = access.isSuccess && !managesGym(access.data)
+  // Someone with no Ajustes reaches Cuenta's "Tus cargos" this way, while a role they
+  // hold shows them to the gym's members (#312).
+  const publicRole = usePublicRole(coach)
   const myPageClass = coach ? 'admin-nav__end admin-nav__end--bar' : 'admin-nav__end'
 
   return (
@@ -219,6 +224,16 @@ function AdminShell() {
               </Link>
             </li>
           )}
+          {publicRole && (
+            <li className="admin-nav__end">
+              <Link to="/admin/ajustes/cuenta" className="admin-nav__link">
+                <span className="admin-nav__icon">
+                  <MailIcon />
+                </span>
+                <span>{t.nav.myRoles}</span>
+              </Link>
+            </li>
+          )}
           {/* The sidebar's, as is Cerrar sesión; on a phone both are in Ajustes → Cuenta, or a
               coach's account menu. */}
           <li className="admin-nav__end">
@@ -259,10 +274,18 @@ function AdminShell() {
   )
 }
 
+/** Whether the signed-in person holds, today or from a later day, a role the gym's
+ * members see: asked only for staff with no Ajustes (`enabled`). */
+function usePublicRole(enabled: boolean): boolean {
+  const mine = useQuery({ ...myAppointmentsQuery(), enabled })
+  return enabled && (mine.data?.appointments.some((a) => a.public) ?? false)
+}
+
 /** A coach's account on a phone (#358): who is signed in, "Estado del servicio" (#519) and
  * "Cerrar sesión", behind one button of the top bar, as an owner's are in Ajustes → Cuenta. */
 function AccountMenu() {
   const me = useQuery(myselfQuery())
+  const publicRole = usePublicRole(true)
   const signOut = useSignOut()
   const [open, setOpen] = useState(false)
   const menuId = useId()
@@ -299,6 +322,12 @@ function AccountMenu() {
       </button>
       <div id={menuId} className="admin-account__menu" hidden={!open}>
         {me.data?.name && <p className="admin-account__name">{me.data.name}</p>}
+        {publicRole && (
+          <Link to="/admin/ajustes/cuenta" className="admin-account__item" onClick={() => setOpen(false)}>
+            <MailIcon />
+            <span>{t.nav.myRoles}</span>
+          </Link>
+        )}
         <a
           href={STATUS_URL}
           target="_blank"
