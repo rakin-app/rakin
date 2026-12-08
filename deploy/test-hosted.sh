@@ -134,6 +134,10 @@ if grep -q -E 'ABOGADO|PENDIENTE|BORRADOR' <<<"$notice"; then
 	echo "test-hosted: /privacidad/ shows a drafting note" >&2
 	exit 1
 fi
+# The FAQ (#579), with an anchor the app's "¿Qué es esto?" links to.
+faq=$(landing landing.localhost /preguntas/)
+grep -q 'Preguntas frecuentes' <<<"$faq"
+grep -q 'id="planes-dos-a-la-vez"' <<<"$faq"
 # A capture and a loop, by the names site/build.py gave them for their content, each
 # served as itself and cached for a week.
 served() { # served <path> <content type>
