@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { activitiesQuery } from '../api/activities'
 import { classTypesQuery, createClassType, createProgram, updateClassType, updateProgram } from '../api/classes'
 import { ApiError } from '../api/client'
 import { programsQuery, type Program } from '../api/people'
+import { plansQuery } from '../api/plans'
 import { CLASS_KINDS, type ClassKind, type ClassType } from '../api/sessions'
 import { validationErrors } from '../api/validation'
 import { Button } from '../components/Button'
@@ -16,6 +18,9 @@ import { useSubmit } from '../api/submit'
 import { Loading } from '../components/Loading'
 
 const copy = t.admin.settings.programs
+
+// What a save says, and whether it points on to Horario (a new class type, #574).
+type Notice = { message: string; toSchedule?: boolean }
 
 // What is open: a create, or the edit of one program or class type.
 type Editing = { kind: 'program'; id: string | 'new' } | { kind: 'classType'; id: string | 'new'; programId: string }
@@ -58,12 +63,14 @@ function FormActions({ pending, onCancel }: { pending: boolean; onCancel: () => 
 export function ProgramSettings() {
   const programs = useQuery(programsQuery)
   const classTypes = useQuery(classTypesQuery)
+  // Only to tell an unused program (#574): its absence hides that hint, nothing more.
+  const plans = useQuery(plansQuery)
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
 
-  const done = (message: string) => {
+  const done = (message: string, toSchedule = false) => {
     setEditing(null)
-    setNotice(message)
+    setNotice({ message, toSchedule })
   }
   const open = (next: Editing) => {
     setNotice(null)
@@ -87,7 +94,17 @@ export function ProgramSettings() {
   return (
     <section className="settings__section" aria-label={copy.title}>
       <SectionHead
-        intro={t.admin.settings.descriptions.programs}
+        intro={
+          <>
+            {copy.intro.before}
+            <strong>{copy.intro.program}</strong>
+            {copy.intro.middle}
+            <strong>{copy.intro.classTypes}</strong>
+            {copy.intro.after}
+            <strong>{copy.intro.schedule}</strong>
+            {copy.intro.end}
+          </>
+        }
         action={
           !isOpen('program', 'new') && (
             <Button variant="primary" onClick={() => open({ kind: 'program', id: 'new' })}>
@@ -98,7 +115,15 @@ export function ProgramSettings() {
       />
       {notice && (
         <Banner tone="done">
-          {notice}
+          {notice.message}
+          {notice.toSchedule && (
+            <>
+              {' '}
+              <Link to="/admin/ajustes/horario" className="tap-link tap-link--inline">
+                {copy.toSchedule}
+              </Link>
+            </>
+          )}
         </Banner>
       )}
       {isOpen('program', 'new') && <ProgramForm onCancel={close} onDone={done} />}
@@ -120,7 +145,12 @@ export function ProgramSettings() {
                 }
               >
                 {isOpen('program', program.id) ? (
-                  <ProgramForm program={program} onCancel={close} onDone={done} />
+                  <ProgramForm
+                    program={program}
+                    unused={types.length === 0 && plans.isSuccess && !plans.data.some((p) => p.program_id === program.id)}
+                    onCancel={close}
+                    onDone={done}
+                  />
                 ) : (
                   <h2 className="settings__row-heading">
                     <button
@@ -212,10 +242,13 @@ function useToggle<T extends { name: string; active: boolean }>(
 
 function ProgramForm({
   program,
+  unused = false,
   onCancel,
   onDone,
 }: {
   program?: Program
+  // No plan and no class type in it: its Desactivar says what that does (#574).
+  unused?: boolean
   onCancel: () => void
   onDone: (message: string) => void
 }) {
@@ -268,6 +301,7 @@ function ProgramForm({
       {program && (
         <ToggleActive
           active={program.active}
+          hint={unused && program.active ? copy.unusedHint(program.name) : undefined}
           pending={save.isPending || toggle.isPending}
           failed={toggle.isError}
           onToggle={() => toggle.mutate()}
@@ -294,17 +328,21 @@ function classTypeSummary(classType: ClassType): string {
 /** Deactivating or reactivating, in an item's edit view (#177), with its own failure. */
 function ToggleActive({
   active,
+  hint,
   pending,
   failed,
   onToggle,
 }: {
   active: boolean
+  // What deactivating does, above the button.
+  hint?: string
   pending: boolean
   failed: boolean
   onToggle: () => void
 }) {
   return (
     <div className="settings__danger">
+      {hint && <p className="settings__hint">{hint}</p>}
       {failed && (
         <Banner tone="error">
           {copy.toggleFailed}
@@ -347,7 +385,7 @@ function ClassTypeForm({
   programId: string
   programs: Program[]
   onCancel: () => void
-  onDone: (message: string) => void
+  onDone: (message: string, toSchedule?: boolean) => void
 }) {
   const queryClient = useQueryClient()
   const form = copy.classTypeForm
@@ -380,7 +418,10 @@ function ClassTypeForm({
         ? updateClassType(classType.id, fields(changed))
         : createClassType(fields(CLASS_TYPE_FIELDS)),
     onSuccess: async (answer) => {
-      onDone(classType ? copy.classTypeSaved(answer.name) : copy.classTypeCreated(answer.name))
+      if (classType) onDone(copy.classTypeSaved(answer.name))
+      // Open access needs no schedule: Entrada makes its class at the first check-in.
+      else if (answer.kind === 'open_access') onDone(copy.openAccessCreated(answer.name))
+      else onDone(copy.classTypeCreated(answer.name), true)
       await queryClient.invalidateQueries({
         queryKey: classTypesQuery.queryKey,
       })

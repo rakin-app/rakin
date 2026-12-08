@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../api/queryClient'
 import type { RosterMember } from '../api/attendance'
 import type { ClassTag, TagHours } from '../api/classTags'
+import type { ScheduleSlot } from '../api/schedule'
 import type { ClassSession, ClassType, SessionDay } from '../api/sessions'
 import { App } from '../App'
 import { isoDay, shiftDay, shortDay, toDate, weekdayDay, zonedInstant } from '../format'
@@ -109,6 +110,8 @@ type Stub = {
   // Each class type's default duration; 60 for any other.
   durations?: Record<string, number>
   hours?: TagHours
+  // The weekly schedule, for who may read it; without it, `/api/schedule` is a 404.
+  schedule?: ScheduleSlot[]
 }
 
 function stubApi({
@@ -121,6 +124,7 @@ function stubApi({
   roster = [],
   durations = {},
   hours = hoursFor('2026-11-01', '2026-11-30', 270),
+  schedule,
 }: Stub = {}) {
   const calls: Call[] = []
   let day: SessionDay = { date: '2026-11-09', timezone: 'America/Santiago', sessions }
@@ -190,6 +194,7 @@ function stubApi({
       return { body: { session_id: rostered.id, present: roster.filter((m) => m.present).length, members: roster } }
     }
     if (path === '/api/plans') return { body: [] }
+    if (path === '/api/schedule' && schedule) return { body: schedule }
     if (path === '/api/class-tags') return { body: TAGS }
     if (path === '/api/class-tags/hours') return { body: hours }
     const found = day.sessions.find((s) => path === `/api/sessions/${s.id}`)
@@ -296,7 +301,36 @@ describe('Clases', () => {
     expect(await screen.findByRole('region', { name: weekdayDay(toDate('2026-10-03')) })).toBeInTheDocument()
   })
 
+  // #574: an empty Clases says where classes come from, to who can set the schedule.
+  it('sends an owner with an empty schedule to Horario from an empty day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-09T12:00:00Z'))
+    stubApi({ role: 'owner', sessions: [], schedule: [] })
+    renderAt('/admin/clases')
+
+    const day = await screen.findByRole('region', { name: copy.today.title })
+    expect(await within(day).findByText(copy.noSchedule.title)).toBeInTheDocument()
+    expect(within(day).getByRole('link', { name: copy.noSchedule.link })).toHaveAttribute('href', '/admin/ajustes/horario')
+    expect(within(day).queryByText(copy.today.empty)).not.toBeInTheDocument()
+  })
+
+  it('tells a coach only that there are no classes, with no link', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-09T12:00:00Z'))
+    const calls = stubApi({ role: 'coach', sessions: [], schedule: [] })
+    renderAt('/admin/clases')
+
+    const day = await screen.findByRole('region', { name: copy.today.title })
+    expect(await within(day).findByText(copy.today.empty)).toBeInTheDocument()
+    expect(within(day).queryByRole('link', { name: copy.noSchedule.link })).not.toBeInTheDocument()
+    // A coach never asks for the schedule, which is the owner's and the admins'.
+    expect(calls.filter((c) => c.path === '/api/schedule')).toEqual([])
+  })
+
   it('names a public holiday after the day (#426)', async () => {
+    // A day that is not today, or its title is "Hoy": pinned, so it holds on 8 December too.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-09T12:00:00Z'))
     stubApi()
     renderAt('/admin/clases?day=2026-12-08')
 
@@ -802,6 +836,43 @@ describe('Clases on a desktop', () => {
     expect(screen.queryByRole('region', { name: copy.week.title })).not.toBeInTheDocument()
     expect(calls.filter((c) => c.path.startsWith('/api/sessions?date='))).toEqual([])
     expect(calls.filter((c) => c.path.startsWith('/api/sessions/range'))).toEqual([])
+  })
+
+  // #574: one line above an empty week, in place of seven "Sin clases.".
+  const slot = (valid_to: string | null) => ({ id: 'slot', valid_from: '2026-01-05', valid_to }) as ScheduleSlot
+
+  it.each([
+    ['no schedule at all', []],
+    ['a schedule that has ended', [slot('2026-10-31')]],
+  ])('sends an owner with %s to Horario from an empty week', async (_, schedule) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-11T15:00:00Z'))
+    wide(true)
+    stubApi({ role: 'owner', week: [], schedule })
+    renderAt('/admin/clases')
+
+    const week = await screen.findByRole('region', { name: copy.week.title })
+    expect(await within(week).findByText(copy.noSchedule.title)).toBeInTheDocument()
+    expect(within(week).getByRole('link', { name: copy.noSchedule.link })).toHaveAttribute('href', '/admin/ajustes/horario')
+    expect(within(week).queryByText(copy.week.empty)).not.toBeInTheDocument()
+    // The days are still there, holidays and all.
+    expect(within(week).getAllByRole('heading', { level: 3 })).toHaveLength(7)
+  })
+
+  it.each([
+    ['a coach', 'coach' as const, []],
+    ['an owner whose schedule makes no class this week', 'owner' as const, [slot(null)]],
+  ])('tells %s only that the week has no classes', async (_, role, schedule) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-11T15:00:00Z'))
+    wide(true)
+    stubApi({ role, week: [], schedule })
+    renderAt('/admin/clases')
+
+    const week = await screen.findByRole('region', { name: copy.week.title })
+    expect(await within(week).findByText(copy.week.emptyWeek)).toBeInTheDocument()
+    expect(within(week).queryByText(copy.week.empty)).not.toBeInTheDocument()
+    expect(within(week).queryByRole('link', { name: copy.noSchedule.link })).not.toBeInTheDocument()
   })
 
   it('walks the week back and on, the day moving with it (#426)', async () => {

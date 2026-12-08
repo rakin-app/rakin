@@ -515,6 +515,11 @@
   flex: 1 1 0;
 }
 
+/* What deactivating does (#574), on its own line above the button. */
+.settings__danger > .settings__hint {
+  flex-basis: 100%;
+}
+
 .settings__danger > .banner,
 .settings__danger > .settings__plan-text {
   flex: 1 0 100%;

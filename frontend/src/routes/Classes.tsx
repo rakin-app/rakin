@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { rosterQuery } from '../api/attendance'
+import { managesGym, myAccessQuery } from '../api/me'
+import { scheduleQuery } from '../api/schedule'
 import { gymTagHoursQuery } from '../api/classTags'
 import {
   activeClassTypesQuery,
@@ -116,6 +118,7 @@ export function Classes() {
   // A phone shows the month in place of the day; wide, the day stays beside it.
   const pick = (to: string) => go(to, wide)
   const week = useWeek(wide && month === null ? shown : null, gymToday, timeZone)
+  const noSchedule = useNoSchedule(gymToday)
   const now = useNow()
   const found = day.data && isToday ? nowOrNext(day.data.sessions, now) : null
   // Picked on the right, the class now is the card there.
@@ -178,7 +181,11 @@ export function Classes() {
                   ) : day.isError ? (
                     <Failed message={copy.today.error} retry={() => void day.refetch()} />
                   ) : day.data.sessions.length === 0 ? (
-                    <p className="classes__note">{isToday ? copy.today.empty : copy.days.empty}</p>
+                    noSchedule ? (
+                      <NoSchedule />
+                    ) : (
+                      noSchedule === false && <p className="classes__note">{isToday ? copy.today.empty : copy.days.empty}</p>
+                    )
                   ) : (
                     <PlainList className="classes__list">
                       {day.data.sessions.map((session) => (
@@ -203,6 +210,7 @@ export function Classes() {
                 today={gymToday}
                 timeZone={timeZone}
                 now={nowPicked ? found : null}
+                noSchedule={noSchedule}
                 shift={(days) => go(shiftDay(shown, days))}
                 home={isToday ? undefined : home}
                 view={<ViewSwitch value="day" wide onChange={setView} />}
@@ -268,6 +276,7 @@ function Week({
   today,
   timeZone,
   now,
+  noSchedule,
   shift,
   home,
   view,
@@ -277,6 +286,8 @@ function Week({
   today: string
   timeZone: string
   now: NowOrNext | null
+  // The schedule has no class, for who can fill it: said once, above the empty week.
+  noSchedule: boolean | undefined
   // A week back (-7) or on (7): the day moves with it.
   shift: (days: number) => void
   // Back to today; absent on today.
@@ -286,6 +297,7 @@ function Week({
 }) {
   const words = copy.week
   const { days, range, onDay, holidayOn, selected, setPicked, monday } = week
+  const emptyWeek = range.isSuccess && range.data.sessions.length === 0
 
   return (
     <div className="classes__column">
@@ -318,6 +330,9 @@ function Week({
         ) : range.isError ? (
           <Failed message={words.error} retry={() => void range.refetch()} />
         ) : (
+        <>
+        {emptyWeek &&
+          (noSchedule ? <NoSchedule /> : noSchedule === false && <p className="classes__note">{words.emptyWeek}</p>)}
         <PlainList ordered className="week">
           {days.map((d) => {
             const sessions = onDay(d)
@@ -328,7 +343,7 @@ function Week({
                   {withHoliday(weekdayDay(toDate(d)), holidayOn(d))}
                 </h3>
                 {sessions.length === 0 ? (
-                  <p className="classes__note">{words.empty}</p>
+                  !emptyWeek && <p className="classes__note">{words.empty}</p>
                 ) : (
                   <Card as="ul" flush className="week__list" aria-labelledby={headingId}>
                     {sessions.map((session) => (
@@ -353,8 +368,39 @@ function Week({
             )
           })}
         </PlainList>
+        </>
         )}
       </section>
+    </div>
+  )
+}
+
+/**
+ * Whether the schedule has no class running from `today` on, asked only for who can fill
+ * it (`gym_setup`, #574): a coach never reads the schedule, and never sees where it is set.
+ * `undefined` until known, so an owner's empty Clases does not flash the plain line first;
+ * a failed answer is `false`, the plain line.
+ */
+function useNoSchedule(today: string): boolean | undefined {
+  const access = useQuery(myAccessQuery())
+  const setsUp = managesGym(access.data)
+  const schedule = useQuery({ ...scheduleQuery, enabled: setsUp })
+  if (access.isPending || (setsUp && schedule.isPending)) return undefined
+  if (!setsUp || !schedule.isSuccess) return false
+  return !schedule.data.some((slot) => slot.valid_to === null || slot.valid_to >= today)
+}
+
+/** An empty Clases, for who sets the gym up: classes come from Horario (#574). */
+function NoSchedule() {
+  const words = copy.noSchedule
+  return (
+    <div className="classes__no-schedule">
+      <p className="classes__note">
+        <strong>{words.title}</strong> {words.body}
+      </p>
+      <Link to="/admin/ajustes/horario" className="tap-link classes__link">
+        {words.link}
+      </Link>
     </div>
   )
 }
