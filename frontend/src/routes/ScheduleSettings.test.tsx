@@ -8,6 +8,7 @@ import type { ClassType } from '../api/sessions'
 import { App } from '../App'
 import { isoDay } from '../format'
 import { es } from '../i18n/es'
+import { wearVocabulary } from '../i18n/vocabulary'
 import { createAppRouter } from '../router'
 import { asRole } from '../test/access'
 
@@ -68,7 +69,18 @@ const today = () => isoDay(new Date().toISOString(), 'America/Santiago')
 type Call = { method: string; path: string; body: unknown }
 type Answer = { status?: number; body?: unknown }
 
-function stubApi({ save, closed = [] }: { save?: Answer; closed?: ClosedDay[] } = {}) {
+function stubApi({
+  save,
+  closed = [],
+  classTypes = [FUNDAMENTALS],
+  vocabulary,
+}: {
+  save?: Answer
+  closed?: ClosedDay[]
+  classTypes?: unknown[]
+  // The gym's words, as `/api/me/role` carries them (#574).
+  vocabulary?: { place: string; members: string; coach: string }
+} = {}) {
   const calls: Call[] = []
   let slots = [RUNNING, ENDED]
   let days = [...closed]
@@ -89,9 +101,9 @@ function stubApi({ save, closed = [] }: { save?: Answer; closed?: ClosedDay[] } 
   )
 
   function route(path: string, method: string, body: Record<string, unknown>): Answer {
-    if (path === '/api/me/role') return { body: asRole('owner') }
+    if (path === '/api/me/role') return { body: { ...asRole('owner'), vocabulary } }
     if (path === '/api/sessions') return { body: { date: today(), timezone: 'America/Santiago', sessions: [] } }
-    if (path === '/api/class-types') return { body: [FUNDAMENTALS] }
+    if (path === '/api/class-types') return { body: classTypes }
     if (path === '/api/staff') return { body: STAFF }
     if (path === '/api/class-tags') return { body: TAGS }
     if (path === '/api/schedule' && method === 'GET') return { body: slots }
@@ -144,7 +156,37 @@ async function slotRow() {
 }
 
 describe('Ajustes: Horario', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    wearVocabulary(null)
+  })
+
+  // #574: the coach in the gym's own word, and where to invite one who is missing.
+  it("names the coach as the gym does, and points to Equipo for one who is missing", async () => {
+    stubApi({ vocabulary: { place: 'gimnasio', members: 'socios', coach: 'instructor' } })
+    renderAt('/admin/ajustes/horario')
+
+    expect(await within(await section()).findByText(copy.intro)).toBeInTheDocument()
+    expect(copy.intro).toBe(
+      'Las clases de cada semana, con día, hora e instructor. Rakin las crea con dos semanas de anticipación en Clases. Los tipos de clase de Acceso libre no van aquí: se marcan en Entrada.',
+    )
+    await userEvent.click(within(await section()).getByRole('button', { name: copy.add }))
+    const create = await screen.findByRole('form', { name: form.create })
+    const coach = await within(create).findByLabelText('Instructor')
+    expect(coach).toHaveAccessibleDescription(`${form.coachHint}${form.toStaff}`)
+    expect(within(create).getByRole('link', { name: form.toStaff })).toHaveAttribute('href', '/admin/ajustes/equipo')
+    expect(within(create).getByText(form.topicHint)).toHaveTextContent('el instructor lo puede cambiar')
+    expect(form.tagsHint).toBe('Las etiquetas con que parte cada clase; el instructor las puede cambiar.')
+  })
+
+  it('sends a gym with no class type to Programas y clases (#574)', async () => {
+    stubApi({ classTypes: [] })
+    renderAt('/admin/ajustes/horario')
+
+    await userEvent.click(within(await section()).getByRole('button', { name: copy.add }))
+    expect(await screen.findByText(form.noClassTypes)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: form.toPrograms })).toHaveAttribute('href', '/admin/ajustes/programas')
+  })
 
   it('lists the slots still running, with their days, times and coach', async () => {
     stubApi()
