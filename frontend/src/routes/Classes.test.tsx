@@ -297,6 +297,9 @@ describe('Clases', () => {
   })
 
   it('names a public holiday after the day (#426)', async () => {
+    // Any day but the 8th: on the day itself the title is "Hoy", not its date.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-09T12:00:00Z'))
     stubApi()
     renderAt('/admin/clases?day=2026-12-08')
 
