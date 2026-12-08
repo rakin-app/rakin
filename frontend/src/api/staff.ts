@@ -142,6 +142,9 @@ export type Title = {
   preset: PresetKey | null
   holders: number
   manageable: boolean
+  /** The Academia role whose permissions are exactly these, renamed or not: the invite
+   * form says in words what its holder sees. */
+  sees_like: 'administrador' | 'coach' | null
 }
 
 /** The gym's roles, and whether it has none at all: Equipo then asks for a preset. */

@@ -108,8 +108,18 @@ function roles(role: string): Title[] {
       preset: 'academia',
       holders: 1,
       manageable: role === 'owner',
+      sees_like: 'administrador',
     },
-    { id: 't-coach', name: 'Coach', permissions: COACH_PERMISSIONS, public: true, preset: 'academia', holders: 1, manageable: true },
+    {
+      id: 't-coach',
+      name: 'Coach',
+      permissions: COACH_PERMISSIONS,
+      public: true,
+      preset: 'academia',
+      holders: 1,
+      manageable: true,
+      sees_like: 'coach',
+    },
   ]
 }
 
@@ -180,6 +190,7 @@ function stubApi({
         preset: null,
         holders: 0,
         manageable: true,
+        sees_like: null,
       }
       titles = [...titles, created]
       return { status: 201, body: created }
@@ -365,16 +376,22 @@ describe('Ajustes: Equipo, Invitar', () => {
   })
 
   it("says what any other role sees from its permissions' help, or that it sees nothing", async () => {
-    const own = (id: string, name: string, permissions: Permission[]): Title => ({
+    const own = (id: string, name: string, permissions: Permission[], sees_like: Title['sees_like'] = null): Title => ({
       id,
       name,
       permissions,
+      sees_like,
       public: true,
       preset: null,
       holders: 0,
       manageable: true,
     })
-    const titles = [own('t-tes', 'Tesorera', ['money_read', 'money_write', 'expenses_read']), own('t-dir', 'Director', [])]
+    const titles = [
+      own('t-tes', 'Tesorera', ['money_read', 'money_write', 'expenses_read']),
+      own('t-dir', 'Director', []),
+      // A Coach renamed: the API says it holds the Coach's permissions.
+      own('t-sensei', 'Sensei', ['attendance', 'members_add'], 'coach'),
+    ]
     stubApi({ answers: { 'GET /api/titles': { body: { titles, setup_pending: false } } } })
     renderAt('/admin/ajustes/equipo')
 
@@ -384,6 +401,7 @@ describe('Ajustes: Equipo, Invitar', () => {
       `${copy.help.money_write} ${copy.help.expenses_read}`,
     )
     expect(within(invite).getByRole('checkbox', { name: 'Director' })).toHaveAccessibleDescription(form.seesNothing)
+    expect(within(invite).getByRole('checkbox', { name: 'Sensei' })).toHaveAccessibleDescription(form.seesCoach)
   })
 
   it('invites someone to the roles ticked, from today', async () => {

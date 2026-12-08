@@ -69,29 +69,13 @@ function inWords(permissions: readonly Permission[]): string[] {
   )
 }
 
-// The Academia preset's two roles, by what they hold (backend `app.permissions`): a role
-// with either set reads as that preset's line whatever the gym named it.
-const ADMIN_SET: readonly Permission[] = [
-  'money_read',
-  'money_write',
-  'members_manage',
-  'members_add',
-  'attendance',
-  'gym_setup',
-  'team_manage',
-]
-const COACH_SET: readonly Permission[] = ['attendance', 'members_add']
-
-function sameSet(a: readonly Permission[], b: readonly Permission[]): boolean {
-  return a.length === b.length && b.every((p) => a.includes(p))
-}
-
 /** What a role's holder sees, in a line (#576): the Administrador's and Coach's in
- * words, any other as its permissions' help, leaving out what another one says. */
-function whatTheySee(permissions: readonly Permission[]): string {
-  if (sameSet(permissions, ADMIN_SET)) return copy.form.seesAdmin
-  if (sameSet(permissions, COACH_SET)) return copy.form.seesCoach
-  const held = new Set(permissions)
+ * words, for any role the API says holds exactly their permissions, renamed or not; any
+ * other as its permissions' help, leaving out what another one says. */
+function whatTheySee(title: Title): string {
+  if (title.sees_like === 'administrador') return copy.form.seesAdmin
+  if (title.sees_like === 'coach') return copy.form.seesCoach
+  const held = new Set(title.permissions)
   const lines = PERMISSIONS.filter((p) => held.has(p) && !PERMISSIONS.some((q) => held.has(q) && IMPLIES[q] === p)).map(
     (p) => copy.help[p]!,
   )
@@ -952,7 +936,7 @@ function InviteForm({
               <span>{title.name}</span>
             </CheckRow>
             <p className="settings__detail team__sees" id={`invite-sees-${title.id}`}>
-              {whatTheySee(title.permissions)}
+              {whatTheySee(title)}
             </p>
           </div>
         ))}

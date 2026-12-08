@@ -162,6 +162,9 @@ class Title(BaseModel):
     preset: PresetKey | None
     holders: int
     manageable: bool
+    # "administrador" or "coach" when its permissions are exactly that Academia role's,
+    # renamed or not: the invite form then says in words what its holder sees (#576).
+    sees_like: Literal["administrador", "coach"] | None
 
 
 class Titles(BaseModel):

@@ -506,7 +506,10 @@ def test_resending_follows_who_may_manage_whom(
     mailer.sent.clear()
 
     def resend(person: uuid.UUID, by: uuid.UUID | None) -> int:
-        return client.post(f"/api/staff/{person}/resend", headers=as_gym(gym, by)).status_code
+        status: int = client.post(
+            f"/api/staff/{person}/resend", headers=as_gym(gym, by)
+        ).status_code
+        return status
 
     assert resend(other_admin, admin) == 403
     assert resend(owner, admin) == 403
@@ -518,3 +521,22 @@ def test_resending_follows_who_may_manage_whom(
     assert resend(coach, admin) == 204
     assert resend(other_admin, None) == 204
     assert [e.to for e in mailer.sent] == ["beto@example.cl", "daniel@example.cl"]
+
+
+def test_resending_is_refused_with_no_email_to_send_it_to(
+    client: TestClient, db: Database, gym: uuid.UUID, mailer: RecordingMailer
+) -> None:
+    pedro = invited(client, gym)
+    run(
+        db.admin_url,
+        lambda c: c.execute(
+            "UPDATE gym_person SET email = NULL WHERE gym_id = $1 AND person_id = $2", gym, pedro
+        ),
+    )
+    mailer.sent.clear()
+
+    response = client.post(f"/api/staff/{pedro}/resend", headers=as_gym(gym))
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "they have no email to send it to"
+    assert mailer.sent == []

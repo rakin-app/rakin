@@ -757,6 +757,33 @@ def test_a_preset_is_added_once_by_name(client: TestClient, db: Database, gym: u
     assert len(log(db, gym, "title_created")) == 5
 
 
+def test_a_role_with_an_academia_roles_permissions_reads_like_it(
+    client: TestClient, gym: uuid.UUID
+) -> None:
+    """Renamed or made by hand, its permissions decide which line the invite form shows."""
+    made = client.post(
+        "/api/titles",
+        json={"name": "Instructor", "permissions": sorted(COACH.permissions), "public": True},
+        headers=as_gym(gym),
+    )
+    assert made.status_code == 201, made.text
+    tesorero = client.post(
+        "/api/titles",
+        json={"name": "Tesorera", "permissions": ["money_read"], "public": False},
+        headers=as_gym(gym),
+    )
+    assert tesorero.status_code == 201, tesorero.text
+
+    sees = {t["name"]: t["sees_like"] for t in titles(client, gym)}
+
+    assert sees == {
+        "Administrador": "administrador",
+        "Coach": "coach",
+        "Instructor": "coach",
+        "Tesorera": None,
+    }
+
+
 # --- the template question (#576) ---------------------------------------------------------
 
 

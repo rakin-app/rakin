@@ -34,6 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.staff import NOT_FEWER_ROLE, acting_standing, gym_today, record
 from app.permissions import (
+    ADMINISTRADOR,
+    COACH,
     PRESETS,
     Permission,
     Standing,
@@ -99,6 +101,11 @@ def _ordered(permissions: frozenset[Permission]) -> list[Permission]:
     return [p for p in Permission if p in permissions]
 
 
+# The Academia roles a role's permissions are exactly those of, whatever it is named:
+# the invite form says in words what such a role sees (#576).
+SEES_LIKE = {ADMINISTRADOR.permissions: ADMINISTRADOR.key, COACH.permissions: COACH.key}
+
+
 def _title(row: Any, acting: Standing) -> Title:
     permissions = frozenset(map(Permission, row.permissions))
     return Title(
@@ -109,6 +116,7 @@ def _title(row: Any, acting: Standing) -> Title:
         preset=row.preset,
         holders=row.holders,
         manageable=manages(acting, permissions),
+        sees_like=SEES_LIKE.get(permissions),
     )
 
 
