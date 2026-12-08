@@ -1,5 +1,5 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Activity } from '../api/activities'
@@ -68,12 +68,15 @@ function stubApi({
   saveClassType,
   activities = [],
   practice,
+  plans = [],
 }: {
   role?: string
   saveProgram?: Answer
   saveClassType?: Answer
   activities?: Activity[]
   practice?: { block: string; open_mat: string }
+  // Only their programs matter here: an unused program's Desactivar says what it does.
+  plans?: { id: string; program_id: string | null }[]
 } = {}) {
   const calls: Call[] = []
   let programs = [ADULTS, KIDS, OLD]
@@ -97,6 +100,7 @@ function stubApi({
   function route(path: string, method: string, body: Record<string, unknown>): Answer {
     if (path === '/api/me/role') return { body: { ...asRole(role), practice } }
     if (path === '/api/activities') return { body: activities }
+    if (path === '/api/plans') return { body: plans }
     if (path === '/api/programs' && method === 'GET') return { body: programs }
     if (path === '/api/programs' && method === 'POST') {
       if (saveProgram) return saveProgram
@@ -304,7 +308,10 @@ describe('Ajustes: Programas y clases', () => {
     await userEvent.type(cost, '2')
     await userEvent.click(within(create).getByRole('button', { name: copy.submit }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent(copy.classTypeCreated('Kids 4-6'))
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent(copy.classTypeCreated('Kids 4-6'))
+    // #574: a class type is not on the calendar until it is in the schedule.
+    expect(within(status).getByRole('link', { name: copy.toSchedule })).toHaveAttribute('href', '/admin/ajustes/horario')
     expect(calls.filter((c) => c.method === 'POST')).toEqual([
       {
         method: 'POST',
@@ -357,6 +364,65 @@ describe('Ajustes: Programas y clases', () => {
       counts_as_class: false,
       activity_id: null,
     })
+  })
+
+  it('sends a new open-access type to Entrada, not to the schedule (#574)', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/programas')
+
+    const adults = await programCard('Adultos')
+    await userEvent.click(within(adults).getByRole('button', { name: copy.addClassType }))
+    const create = within(adults).getByRole('form', { name: form.create('Adultos') })
+    await userEvent.type(within(create).getByLabelText(form.name), 'Muro')
+    await userEvent.selectOptions(within(create).getByLabelText(form.kind), form.kinds.open_access)
+    await userEvent.click(within(create).getByRole('button', { name: copy.submit }))
+
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent(copy.openAccessCreated('Muro'))
+    expect(within(status).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  // #574: what a program is, its class types, and where day and time go.
+  it('says what a program and a class type are, above the programs', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/programas')
+
+    const section = await screen.findByRole('region', { name: copy.title })
+    const intro = copy.intro
+    expect(
+      within(section).getByText((_, el) => el?.className === 'settings__intro' && el.textContent === Object.values(intro).join('')),
+    ).toBeInTheDocument()
+    expect(Object.values(intro).join('')).toBe(
+      'Un programa agrupa clases y planes (Adultos, Niños, Competencia). Dentro de cada uno van sus tipos de clase: lo que das, sin día ni hora. El día y la hora van en Horario.',
+    )
+    expect(copy.addClassType).toBe('Nuevo tipo de clase')
+    expect(form.name).toBe('Nombre')
+    expect(copy.noClassTypes).toBe('Este programa todavía no tiene tipos de clase.')
+  })
+
+  it('says what deactivating does on a program with no plan and no class type (#574)', async () => {
+    stubApi({ plans: [{ id: 'p1', program_id: 'adultos' }] })
+    renderAt('/admin/ajustes/programas')
+
+    const kids = await programCard('Kids')
+    await userEvent.click(rowButton(kids, 'Kids'))
+    expect(await within(kids).findByText(copy.unusedHint('Kids'))).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a class type', 'Adultos', []],
+    ['a plan', 'Kids', [{ id: 'p1', program_id: 'kids' }]],
+  ])('says nothing over Desactivar on a program with %s', async (_, name, plans) => {
+    const calls = stubApi({ plans })
+    renderAt('/admin/ajustes/programas')
+
+    const card = await programCard(name)
+    await userEvent.click(rowButton(card, name))
+    await within(card).findByRole('button', { name: copy.deactivate })
+    // The plans answered, so no hint is not merely a hint not yet known.
+    await vi.waitFor(() => expect(calls.map((c) => c.path)).toContain('/api/plans'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(within(card).queryByText(copy.unusedHint(name))).not.toBeInTheDocument()
   })
 
   it('offers no activity while the gym has none', async () => {

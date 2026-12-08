@@ -64,6 +64,33 @@ describe("a gym's words", () => {
     expect(es.admin.newMember.former.submit).toBe('Guardar exdeportista')
   })
 
+  // #574: the setup screens' empty states and head lines, in the gym's words.
+  it('reads the setup screens in the default words', () => {
+    const settings = es.admin.settings
+    expect(
+      resolved({
+        classes: { noSchedule: es.admin.classes.noSchedule, emptyWeek: es.admin.classes.week.emptyWeek },
+        plans: { emptyTitle: settings.plans.emptyTitle, empty: settings.plans.empty },
+        programs: settings.programs,
+        descriptions: { programs: settings.descriptions.programs },
+        schedule: { intro: settings.schedule.intro, form: settings.schedule.form },
+        staff: { intro: settings.staff.intro, invited: settings.staff.invited },
+      }),
+    ).toMatchSnapshot()
+  })
+
+  it('says the setup screens in an instructor’s gym of socios', () => {
+    wearVocabulary({ place: 'gimnasio', members: 'socios', coach: 'instructor' })
+    const settings = es.admin.settings
+
+    expect(settings.schedule.form.coach).toBe('Instructor')
+    expect(settings.schedule.form.topicHint).toBe('El tema con que parte cada clase; el instructor lo puede cambiar.')
+    expect(settings.schedule.intro).toContain('con día, hora e instructor.')
+    expect(settings.plans.empty).toBe(
+      'La mayoría de los gimnasios parte con un plan Mensual y una Prueba. Crea el primero para inscribir socios.',
+    )
+  })
+
   it('leaves a word it does not know at today’s', () => {
     wearVocabulary({ place: 'estadio' as never, members: 'socios', coach: undefined })
     expect(currentVocabulary()).toEqual({ ...DEFAULT_VOCABULARY, members: 'socios' })

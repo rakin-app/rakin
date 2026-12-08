@@ -944,6 +944,17 @@ describe('Ajustes: Gimnasio, datos de privacidad', () => {
 })
 
 describe('Ajustes: Planes', () => {
+  // #574: what goes here, and which kind most gyms start with.
+  it('says which plans to start with while there is none', async () => {
+    stubApi({ plans: [] })
+    renderAt('/admin/ajustes/planes')
+
+    const section = await screen.findByRole('region', { name: plans.title })
+    const empty = await within(section).findByText(plans.emptyTitle)
+    expect(empty.closest('p')).toHaveTextContent(`${plans.emptyTitle} ${plans.empty}`)
+    expect(plans.empty).toBe('La mayoría de las academias parte con un plan Mensual y una Prueba. Crea el primero para inscribir alumnos.')
+  })
+
   it('lists every plan with its kind, terms and program', async () => {
     stubApi()
     renderAt('/admin/ajustes/planes')
