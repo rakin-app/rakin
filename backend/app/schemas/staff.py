@@ -100,6 +100,8 @@ class StaffMember(BaseModel):
     # When they joined the team.
     since: datetime
     account_holder: bool
+    # Whether they have ever signed in to this gym: until then the invite is pending.
+    signed_in: bool
     # What they may do today: the union of their current roles; every one for the titular.
     permissions: list[Permission]
     appointments: list[StaffAppointment]
@@ -163,8 +165,8 @@ class Title(BaseModel):
 
 
 class Titles(BaseModel):
-    """The gym's roles, and whether it has yet to choose how its team is organised:
-    a new gym chooses a preset, or none, in Equipo's first-run setup."""
+    """The gym's roles, and whether it has none at all (`setup_pending`): Equipo then
+    asks which preset to start from."""
 
     titles: list[Title]
     setup_pending: bool
@@ -177,8 +179,8 @@ class PresetChoice(BaseModel):
 
 
 class SetupChoice(BaseModel):
-    """The first-run setup's answer: a preset, or none (`null`)."""
+    """The template question's answer, for a gym with no role: a preset."""
 
     model_config = ConfigDict(extra="forbid")
 
-    preset: PresetKey | None
+    preset: PresetKey

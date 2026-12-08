@@ -4,8 +4,8 @@ Rakin defines only the list of permissions and the presets (`app.permissions`,
 docs/design/expenses-and-officers.md, sections 1, 2 and 8); the gym names its roles,
 ticks what each may do and marks which its students see:
 
-- `GET`: the roles, with how many hold each today, and whether the gym has yet to choose
-  how its team is organised.
+- `GET`: the roles, with how many hold each today, and whether the gym has no role at
+  all, so Equipo asks how its team is organised (#576).
 - `POST`: a new role; `PATCH /{id}`: its name, permissions or visibility. What a
   permission implies is stored with it (`money_write` brings `money_read`). An edit
   applies to everyone holding the role at once.
@@ -15,9 +15,9 @@ ticks what each may do and marks which its students see:
   archived role allowed without anyone seeing it.
 - `POST /presets`: add a preset's roles beside the gym's, each unless the gym already
   has a live role of its name, so adding one twice adds nothing twice.
-- `POST /setup`: the first-run setup of a new gym, once: a preset, or none. Every gym is
-  created with the Academia roles (migration 0065); choosing another, or none, archives
-  them, since nobody holds them yet.
+- `POST /setup`: the question's answer, a preset's roles, only while the gym has no
+  live role. Every gym is created with the Academia roles (migration 0065), so a new gym
+  is never asked; one that archived every role is, and "Agregar plantilla" stays.
 
 Creating, editing and archiving follow the strictly-fewer rule (section 4): the role,
 before and after, holds a proper subset of the permissions of whoever does it, so
@@ -34,7 +34,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.staff import NOT_FEWER_ROLE, acting_standing, gym_today, record
 from app.permissions import (
-    ACADEMIA,
     PRESETS,
     Permission,
     Standing,
@@ -61,7 +60,7 @@ NAME_TAKEN = HTTPException(status.HTTP_409_CONFLICT, "the gym has a role of that
 HELD = HTTPException(
     status.HTTP_409_CONFLICT, "somebody holds this role: end their appointments first"
 )
-CHOSEN = HTTPException(status.HTTP_409_CONFLICT, "the gym has chosen how its team is organised")
+CHOSEN = HTTPException(status.HTTP_409_CONFLICT, "the gym has roles already")
 
 TITLE_CREATED = "title_created"
 TITLE_CHANGED = "title_changed"
@@ -80,9 +79,12 @@ SELECT_TITLES = """
 """
 
 # Has a gym chosen, or has it appointed anyone already (a gym seeded with its team)?
+# The gym has no live role of its own (#576): a gym created with the Academia roles
+# never is, one that archived every role is.
 SETUP_PENDING = """
-    SELECT g.roles_chosen_at IS NULL AND NOT EXISTS (SELECT FROM staff_title)
-    FROM gym g
+    SELECT NOT EXISTS (
+        SELECT FROM gym_title WHERE archived_at IS NULL AND system IS NULL
+    )
 """
 
 # Someone holds the role today or from a later day.
@@ -315,22 +317,12 @@ async def add_preset(body: PresetChoice, tenant: Acting, session: TeamSession) -
 
 @router.post("/setup")
 async def choose_setup(body: SetupChoice, tenant: Acting, session: TeamSession) -> Titles:
-    """A new gym's first choice: keep the Academia roles it was created with, or have
-    the Club federado's, or none; a 409 once it has chosen, or appointed anyone."""
+    """A gym with no role picks a preset, whose roles it gets; a 409 once it has one."""
     acting = await acting_standing(session, tenant)
+    # Two answers at once: the second waits, then finds the first's roles.
+    await session.execute(text("SELECT id FROM gym FOR UPDATE"))
     if not await session.scalar(text(SETUP_PENDING)):
         raise CHOSEN
-    if body.preset != ACADEMIA:
-        academia = await session.execute(
-            text(
-                "SELECT id, name, permissions, public FROM gym_title"
-                " WHERE preset = :preset AND archived_at IS NULL FOR UPDATE"
-            ),
-            {"preset": ACADEMIA},
-        )
-        for row in academia.all():
-            await _archive(session, row)
-        if body.preset is not None:
-            await _add_preset(session, acting, body.preset)
+    await _add_preset(session, acting, body.preset)
     await session.execute(text("UPDATE gym SET roles_chosen_at = now()"))
     return Titles(titles=await _titles(session, acting), setup_pending=False)

@@ -2909,7 +2909,7 @@ export const es = {
       staff: {
         title: 'Equipo',
         error: 'No pudimos cargar el equipo.',
-        intro: 'Quién está en el equipo y qué puede hacer.',
+        intro: 'Quién está en el equipo y qué puede hacer. Cada persona entra con su correo, sin contraseña.',
         add: 'Invitar',
         // What each permission is called in Cargos and "Puede:", with its line of help.
         permissions: {
@@ -2973,6 +2973,7 @@ export const es = {
           all: 'Todo',
           count: (n: number, of: number) => `${n} de ${of}`,
           open: '…',
+          pending: 'Invitación enviada · todavía no entra',
         },
         panel: {
           close: 'Cerrar',
@@ -2995,9 +2996,14 @@ export const es = {
           overlaps: 'Ya tiene ese cargo en esas fechas.',
           badTerm: '“Hasta” va después de “Desde”.',
           noneToGive: 'No hay cargos que puedas darle.',
+          resend: 'Reenviar invitación',
+          resent: (email: string) => `Le reenviamos el link a ${email}.`,
         },
         titles: {
           title: 'Cargos',
+          get intro() {
+            return `Un cargo es un conjunto de permisos. Renómbralos como los llamen en tu ${w.place}: Coach puede ser «Instructor» o «Sensei».`
+          },
           empty: 'Todavía no hay cargos. Crea uno o agrega una plantilla.',
           none: 'Sin permisos',
           add: 'Nuevo cargo',
@@ -3045,9 +3051,7 @@ export const es = {
         } as Record<string, string>,
         setup: {
           title: '¿Cómo se organiza tu equipo?',
-          intro: 'Elige una plantilla de cargos para empezar. Después cambias, agregas o archivas los que quieras.',
-          none: 'Sin plantilla',
-          noneHint: 'Creo los cargos yo.',
+          intro: 'Todavía no hay cargos. Elige una plantilla para empezar, o crea los tuyos en Cargos. Después cambias, agregas o archivas los que quieras.',
           choose: (preset: string) => `Usar ${preset}`,
           chosen: 'Listo. Ahora invita a tu equipo.',
         },
@@ -3068,6 +3072,15 @@ export const es = {
           roles: 'Cargos',
           rolesHint: 'Uno o más. Solo los que puedes dar.',
           rolesNeeded: 'Elige al menos un cargo.',
+          // What a role lets its holder see, under its checkbox (#576): the Academia
+          // preset's two in words, any other as its permissions' help.
+          get seesAdmin() {
+            return `Todo menos los gastos: ${w.members}, pagos, clases y ajustes.`
+          },
+          get seesCoach() {
+            return `Hoy, las clases y su asistencia, y la lista de ${w.members} sin montos; puede agregar ${w.members} sin plan. No ve pagos ni ajustes.`
+          },
+          seesNothing: 'Aparece en el equipo, sin acceso a nada más.',
           from: 'Desde',
           until: 'Hasta (opcional)',
         },
@@ -3086,7 +3099,8 @@ export const es = {
           rut: 'RUT no válido: revisa el dígito verificador.',
           email: 'Correo no válido.',
         } as Record<string, string>,
-        invited: (name: string, email: string) => `Invitamos a ${name}. Le llegará un link a ${email}.`,
+        invited: (name: string, email: string) =>
+          `Invitamos a ${name}. Le llegará un link a ${email}. Ya puedes ponerlo en el horario.`,
         actionFailed: 'No pudimos hacer el cambio. Inténtalo de nuevo.',
       },
       joinLink: {

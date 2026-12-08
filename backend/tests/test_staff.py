@@ -422,3 +422,99 @@ def test_an_invite_refuses_an_email_someone_with_another_rut_has(
     assert response.status_code == 409
     assert response.json()["detail"] == {"code": "email_in_gym", "person_id": member}
     assert ("Otro", "coach") not in staff_of(client, gym)
+
+
+# --- not yet signed in, and "Reenviar invitación" (#576) ---------------------------------
+
+
+def signs_in(db: Database, gym: uuid.UUID, person: uuid.UUID) -> None:
+    """A session of `person` in `gym`, as a redeemed sign-in link writes it."""
+    run(
+        db.admin_url,
+        lambda c: c.execute(
+            "INSERT INTO auth_session (token_hash, person_id, gym_id, expires_at)"
+            " VALUES ($1, $2, $3, now() + interval '1 day')",
+            uuid.uuid4().bytes * 2,
+            person,
+            gym,
+        ),
+    )
+
+
+def signed_in(client: TestClient, gym: uuid.UUID, person: uuid.UUID) -> bool:
+    response = client.get("/api/staff", headers=as_gym(gym))
+    assert response.status_code == 200, response.text
+    [found] = [s for s in response.json() if s["person_id"] == str(person)]
+    return bool(found["signed_in"])
+
+
+def test_an_invite_reads_as_pending_until_their_first_sign_in_there(
+    client: TestClient, db: Database, gym: uuid.UUID
+) -> None:
+    rut = random_rut()
+    pedro = invited(client, gym, rut=rut, email=f"{uuid.uuid4().hex[:8]}@example.cl")
+    other = seed_gym(db, unique_slug("dojo"))
+    # The same person, by their RUT, on another gym's team.
+    assert invited(client, other, rut=rut, email=f"{uuid.uuid4().hex[:8]}@example.cl") == pedro
+    assert not signed_in(client, gym, pedro)
+
+    signs_in(db, other, pedro)
+    # A session elsewhere is not one here.
+    assert (signed_in(client, gym, pedro), signed_in(client, other, pedro)) == (False, True)
+    signs_in(db, gym, pedro)
+    assert signed_in(client, gym, pedro)
+
+
+def test_resending_emails_the_invite_again_with_a_new_link(
+    client: TestClient, db: Database, gym: uuid.UUID, mailer: RecordingMailer
+) -> None:
+    pedro = invited(client, gym, "coach")
+    mailer.sent.clear()
+
+    response = client.post(f"/api/staff/{pedro}/resend", headers=as_gym(gym))
+
+    assert response.status_code == 204, response.text
+    [email] = mailer.sent
+    assert email.to == "pedro@example.cl"
+    assert " te invitó al equipo de academia-" in email.subject
+    assert "como Coach. Desde ahí podrás agregar alumnos y tomar asistencia." in email.text
+    assert any(line.startswith("Entrar: ") for line in email.text.splitlines())
+    assert [n for n in sent_notices(db, gym) if n[1] == str(pedro)] == [
+        ("staff_invite", str(pedro), "sent"),
+        ("staff_invite", str(pedro), "sent"),
+    ]
+
+
+def test_resending_is_refused_once_they_have_signed_in(
+    client: TestClient, db: Database, gym: uuid.UUID, mailer: RecordingMailer
+) -> None:
+    pedro = invited(client, gym)
+    signs_in(db, gym, pedro)
+    mailer.sent.clear()
+
+    assert client.post(f"/api/staff/{pedro}/resend", headers=as_gym(gym)).status_code == 409
+    assert mailer.sent == []
+
+
+def test_resending_follows_who_may_manage_whom(
+    client: TestClient, gym: uuid.UUID, mailer: RecordingMailer
+) -> None:
+    admin = invited(client, gym, "admin", name="Carla")
+    other_admin = invited(client, gym, "admin", name="Daniel")
+    coach = invited(client, gym, "coach", name="Beto")
+    owner = seeded_owner(gym)
+    mailer.sent.clear()
+
+    def resend(person: uuid.UUID, by: uuid.UUID | None) -> int:
+        return client.post(f"/api/staff/{person}/resend", headers=as_gym(gym, by)).status_code
+
+    assert resend(other_admin, admin) == 403
+    assert resend(owner, admin) == 403
+    assert resend(owner, None) == 403
+    # Without `team_manage`, nothing at all.
+    assert resend(coach, coach) == 403
+    assert resend(uuid.uuid4(), None) == 404
+    assert mailer.sent == []
+    assert resend(coach, admin) == 204
+    assert resend(other_admin, None) == 204
+    assert [e.to for e in mailer.sent] == ["beto@example.cl", "daniel@example.cl"]

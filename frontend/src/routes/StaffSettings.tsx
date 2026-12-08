@@ -15,6 +15,7 @@ import {
   IMPLIES,
   inviteStaff,
   PERMISSIONS,
+  resendInvite,
   staffHistoryQuery,
   staffQuery,
   titlesQuery,
@@ -68,6 +69,35 @@ function inWords(permissions: readonly Permission[]): string[] {
   )
 }
 
+// The Academia preset's two roles, by what they hold (backend `app.permissions`): a role
+// with either set reads as that preset's line whatever the gym named it.
+const ADMIN_SET: readonly Permission[] = [
+  'money_read',
+  'money_write',
+  'members_manage',
+  'members_add',
+  'attendance',
+  'gym_setup',
+  'team_manage',
+]
+const COACH_SET: readonly Permission[] = ['attendance', 'members_add']
+
+function sameSet(a: readonly Permission[], b: readonly Permission[]): boolean {
+  return a.length === b.length && b.every((p) => a.includes(p))
+}
+
+/** What a role's holder sees, in a line (#576): the Administrador's and Coach's in
+ * words, any other as its permissions' help, leaving out what another one says. */
+function whatTheySee(permissions: readonly Permission[]): string {
+  if (sameSet(permissions, ADMIN_SET)) return copy.form.seesAdmin
+  if (sameSet(permissions, COACH_SET)) return copy.form.seesCoach
+  const held = new Set(permissions)
+  const lines = PERMISSIONS.filter((p) => held.has(p) && !PERMISSIONS.some((q) => held.has(q) && IMPLIES[q] === p)).map(
+    (p) => copy.help[p]!,
+  )
+  return lines.length > 0 ? lines.join(' ') : copy.form.seesNothing
+}
+
 /** `a, b y c`. */
 function joined(items: readonly string[]): string {
   return items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}` : (items[0] ?? '')
@@ -75,8 +105,9 @@ function joined(items: readonly string[]): string {
 
 /**
  * "Equipo": who is on the team and what they may do (#311,
- * docs/design/expenses-and-officers.md, section 8). A new gym first chooses how its team
- * is organised; then Personas, each with their roles and terms, opening in place for
+ * docs/design/expenses-and-officers.md, section 8). A gym with no role at all is asked
+ * which preset to start from (#576); then Personas, each with their roles and terms, and
+ * an invite nobody has accepted yet, opening in place for
  * whoever may change them; Cargos, the gym's roles and their permissions; and Historial,
  * every appointment as it was. What a row offers is what the API says the signed-in
  * person may do, by the strictly-fewer rule: the titular manages everyone but themselves.
@@ -134,11 +165,12 @@ function useRefresh() {
 
 // --- first-run setup -------------------------------------------------------------------
 
-/** A new gym's first choice of how its team is organised: a preset, or none. */
+/** A gym with no role at all, every one archived: which preset to start from (#576). A
+ * new gym has the Academia roles, so it is never asked. */
 function SetupCard({ onDone }: { onDone: (message: string) => void }) {
   const refresh = useRefresh()
   const choose = useSubmit({
-    mutationFn: (preset: PresetKey | null) => chooseSetup(preset),
+    mutationFn: (preset: PresetKey) => chooseSetup(preset),
     onSuccess: async () => {
       onDone(copy.setup.chosen)
       await refresh()
@@ -160,15 +192,6 @@ function SetupCard({ onDone }: { onDone: (message: string) => void }) {
               </Button>
             </li>
           ))}
-          <li className="team__choice">
-            <span>
-              <strong>{copy.setup.none}</strong>
-              <span className="settings__detail">{copy.setup.noneHint}</span>
-            </span>
-            <Button disabled={choose.isPending} onClick={() => choose.mutate(null)}>
-              {copy.setup.none}
-            </Button>
-          </li>
         </PlainList>
         {choose.isError && <Banner tone="error">{copy.actionFailed}</Banner>}
       </Card>
@@ -256,7 +279,10 @@ function PersonRow({ member, onOpen }: { member: StaffMember; onOpen: () => void
   const can = member.account_holder ? copy.people.all : copy.people.count(member.permissions.length, PERMISSIONS.length)
   const detail = (
     <>
-      <span className="team__roles">{tags}</span>
+      <span className="team__roles">
+        {tags}
+        {pending(member) && <span className="settings__detail team__pending">{copy.people.pending}</span>}
+      </span>
       <span className="team__term">
         <span className="team__narrow">{term.short}</span>
         <span className="team__wide">{term.wide}</span>
@@ -265,6 +291,11 @@ function PersonRow({ member, onOpen }: { member: StaffMember; onOpen: () => void
     </>
   )
   return <OpenRow label={member.name} className="team__person" title={member.name} detail={detail} onOpen={member.manageable ? onOpen : undefined} />
+}
+
+/** Invited, and never signed in to this gym: the titular was not invited. */
+function pending(member: StaffMember): boolean {
+  return !member.account_holder && !member.signed_in
 }
 
 /** A row named `label`: with `onOpen`, the whole row is the button that opens it, as
@@ -311,10 +342,25 @@ function PersonPanel({
 }) {
   const contact = [member.phone && formatPhone(member.phone), member.email].filter(Boolean).join(' · ')
   const can = inWords(member.permissions)
+  const resend = useSubmit({
+    mutationFn: () => resendInvite(member.person_id),
+    onSuccess: () => onDone(copy.panel.resent(member.email ?? '')),
+  })
   return (
     <Card as="div" className="settings__card settings__form" role="group" aria-label={member.name}>
       <SectionTitle className="settings__legend">{member.name}</SectionTitle>
       {contact && <p className="settings__detail">{contact}</p>}
+      {pending(member) && member.email && (
+        <div className="team__resend">
+          <p className="settings__detail">{copy.people.pending}</p>
+          <div className="settings__actions">
+            <Button disabled={resend.isPending} busy={resend.isPending} onClick={() => resend.mutate()}>
+              {copy.panel.resend}
+            </Button>
+          </div>
+          {resend.isError && <Banner tone="error">{copy.actionFailed}</Banner>}
+        </div>
+      )}
       <PlainList className="team__appointments">
         {member.appointments.map((appointment) => (
           <li key={appointment.id}>
@@ -498,6 +544,7 @@ function Cargos({
   }
   return (
     <Section title={copy.titles.title} id="team-titles">
+      <p className="settings__detail">{copy.titles.intro}</p>
       {titles.length > 0 && (
         <div className="team__marks-head team__wide" aria-hidden="true">
           <span />
@@ -889,17 +936,25 @@ function InviteForm({
           {choices.length > 0 ? copy.form.rolesHint : copy.panel.noneToGive}
         </p>
         {choices.map((title) => (
-          <CheckRow key={title.id}>
-            <input
-              type="checkbox"
-              checked={roles.includes(title.id)}
-              onChange={(e) => {
-                setRolesNeeded(false)
-                setRoles(e.target.checked ? [...roles, title.id] : roles.filter((r) => r !== title.id))
-              }}
-            />
-            <span>{title.name}</span>
-          </CheckRow>
+          // The line says what the role sees, outside the label: the checkbox is named
+          // by the role alone, and described by its line.
+          <div key={title.id} className="team__role-choice">
+            <CheckRow>
+              <input
+                type="checkbox"
+                checked={roles.includes(title.id)}
+                aria-describedby={`invite-sees-${title.id}`}
+                onChange={(e) => {
+                  setRolesNeeded(false)
+                  setRoles(e.target.checked ? [...roles, title.id] : roles.filter((r) => r !== title.id))
+                }}
+              />
+              <span>{title.name}</span>
+            </CheckRow>
+            <p className="settings__detail team__sees" id={`invite-sees-${title.id}`}>
+              {whatTheySee(title.permissions)}
+            </p>
+          </div>
         ))}
         {rolesNeeded && (
           <p className="field__error" role="alert">
