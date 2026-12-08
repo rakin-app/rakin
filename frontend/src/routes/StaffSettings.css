@@ -44,6 +44,25 @@
   display: block;
 }
 
+/* "Invitación enviada · todavía no entra" (#576): beside the roles, on a line of its
+   own when they fill the row. */
+.team__pending {
+  font-style: italic;
+}
+
+/* What a role sees, under its checkbox in the invite form, in line with its name: past
+   the 20px box and the row's gap. */
+.team__sees {
+  margin: 0 0 var(--space-2);
+  padding-left: calc(20px + var(--space-2));
+}
+
+.team__resend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .team__choices {
   display: flex;
   flex-direction: column;

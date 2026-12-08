@@ -18,6 +18,10 @@ it was (docs/design/expenses-and-officers.md, sections 3, 4 and 8):
 - `PATCH /{person_id}/appointments/{id}`: a correction of its dates, never of who holds
   it or which role; it may clear the contact shown with it, never set one (section 9).
 - `DELETE /{person_id}`: end every appointment they hold, and take them off the team.
+- `POST /{person_id}/resend` ("Reenviar invitación"): the invite's email again, naming
+  the roles they hold today or later, while they have never signed in to this gym. Each
+  person's `signed_in` says whether they have: any `auth_session` row of theirs here,
+  live or ended (#576).
 - `GET /api/staff/history` (Historial): every appointment, newest first, under the name
   its role had then.
 
@@ -99,6 +103,8 @@ NOT_FEWER_PERSON = HTTPException(
     status.HTTP_403_FORBIDDEN,
     "you manage only people whose permissions are strictly fewer than yours",
 )
+NO_EMAIL = HTTPException(status.HTTP_409_CONFLICT, "they have no email to send it to")
+SIGNED_IN = HTTPException(status.HTTP_409_CONFLICT, "they have signed in already")
 NOT_FEWER_ROLE = HTTPException(
     status.HTTP_403_FORBIDDEN,
     "you give only a role whose permissions are strictly fewer than yours",
@@ -109,9 +115,11 @@ APPOINTMENT_ENDED = "appointment_ended"
 APPOINTMENT_CORRECTED = "appointment_corrected"
 
 # RLS keeps every table to the current gym.
+# A session of theirs in this gym, ever, live or ended: RLS keeps `auth_session` to it.
 SELECT_STAFF = """
     SELECT s.person_id, gp.name, gp.phone, gp.email, s.role, s.created_at AS since,
-           s.account_holder
+           s.account_holder,
+           EXISTS (SELECT FROM auth_session a WHERE a.person_id = s.person_id) AS signed_in
     FROM staff s
     JOIN gym_person gp ON gp.gym_id = s.gym_id AND gp.person_id = s.person_id
 """
@@ -414,6 +422,7 @@ async def _members(
                 role=person.role,
                 since=person.since,
                 account_holder=person.account_holder,
+                signed_in=person.signed_in,
                 permissions=sorted(permissions, key=list(Permission).index),
                 appointments=[
                     StaffAppointment(
@@ -439,6 +448,39 @@ async def _get(session: AsyncSession, tenant: Tenant, person_id: uuid.UUID) -> S
     if not found:
         raise NOT_FOUND
     return found[0]
+
+
+async def _invite_notice(
+    session: AsyncSession, tenant: Tenant, invited: StaffMember, titles: list[Any]
+) -> Notice:
+    """The invite's email to `invited`, from the person acting, naming `titles` and what
+    they let one do: the sign-in link to the admin screens comes with it."""
+    assert invited.email is not None
+    names = (
+        await session.execute(
+            text(
+                "SELECT g.name AS gym, gp.name AS inviter FROM gym g"
+                " JOIN gym_person gp ON gp.gym_id = g.id AND gp.person_id = :inviter"
+                " WHERE g.id = :gym"
+            ),
+            {"gym": tenant.gym_id, "inviter": tenant.person_id},
+        )
+    ).one()
+    granted = {Permission(p) for t in titles for p in t.permissions}
+    return Notice(
+        STAFF_INVITE,
+        to=invited.email,
+        person_id=invited.person_id,
+        gym_id=tenant.gym_id,
+        context={
+            "name": invited.name,
+            "gym": names.gym,
+            "inviter": names.inviter,
+            "roles": [t.name for t in titles],
+            # In the order Ajustes lists them.
+            "can": [p.value for p in Permission if p in granted],
+        },
+    )
 
 
 @router.get("")
@@ -526,33 +568,7 @@ async def invite_staff(
             {"id": person_id, "email": body.email},
         )
     invited = await _get(session, tenant, person_id)
-    assert invited.email is not None
-
-    names = (
-        await session.execute(
-            text(
-                "SELECT g.name AS gym, gp.name AS inviter FROM gym g"
-                " JOIN gym_person gp ON gp.gym_id = g.id AND gp.person_id = :inviter"
-                " WHERE g.id = :gym"
-            ),
-            {"gym": tenant.gym_id, "inviter": tenant.person_id},
-        )
-    ).one()
-    granted = {Permission(p) for t in titles for p in t.permissions}
-    notice = Notice(
-        STAFF_INVITE,
-        to=invited.email,
-        person_id=person_id,
-        gym_id=tenant.gym_id,
-        context={
-            "name": invited.name,
-            "gym": names.gym,
-            "inviter": names.inviter,
-            "roles": [t.name for t in titles],
-            # In the order Ajustes lists them.
-            "can": [p.value for p in Permission if p in granted],
-        },
-    )
+    notice = await _invite_notice(session, tenant, invited, titles)
     # After the response, which is after the staff row has committed.
     background.add_task(notices.send, notice)
     return invited
@@ -580,6 +596,39 @@ async def revoke_staff(person_id: uuid.UUID, tenant: Acting, session: TeamSessio
     for appointment in live.all():
         await _end(session, tenant, appointment, today)
     await session.execute(text("DELETE FROM staff WHERE person_id = :id"), {"id": person_id})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{person_id}/resend", status_code=status.HTTP_204_NO_CONTENT)
+async def resend_invite(
+    person_id: uuid.UUID,
+    tenant: Acting,
+    session: TeamSession,
+    notices: Annotated[Notices, Depends(get_notices)],
+    background: BackgroundTasks,
+) -> Response:
+    """ "Reenviar invitación": the invite's email again, with a new sign-in link, naming
+    the roles they hold today or later. A 409 once they have signed in to this gym."""
+    acting = await acting_standing(session, tenant)
+    member = await _get(session, tenant, person_id)
+    await _may_manage_person(session, tenant, acting, person_id)
+    if member.signed_in:
+        raise SIGNED_IN
+    if member.email is None:
+        raise NO_EMAIL
+    # Each role once, under the name it has today.
+    held = {a.title_id for a in member.appointments}
+    titles = (
+        await session.execute(
+            text(
+                "SELECT id, name, permissions FROM gym_title WHERE id = ANY(:ids)"
+                " ORDER BY sort, lower(name), id"
+            ),
+            {"ids": list(held)},
+        )
+    ).all()
+    notice = await _invite_notice(session, tenant, member, list(titles))
+    background.add_task(notices.send, notice)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

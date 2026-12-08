@@ -500,6 +500,7 @@ WRITES: dict[tuple[str, str], Any] = {
     ("POST", "/api/staff/{person_id}/appointments"): {"title_id": str(uuid.uuid4())},
     ("PATCH", "/api/staff/{person_id}/appointments/{appointment_id}"): {"ends_on": "2025-01-01"},
     ("POST", "/api/staff/{person_id}/appointments/{appointment_id}/end"): None,
+    ("POST", "/api/staff/{person_id}/resend"): None,
     ("POST", "/api/me/consents/{dependent_id}"): {
         "template_on": "2025-01-01",
         "details_on": "2025-01-01",

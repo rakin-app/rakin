@@ -56,6 +56,8 @@ export type StaffMember = {
   // When they joined the team.
   since: string
   account_holder: boolean
+  /** Whether they have ever signed in to this gym: until then the invite is pending. */
+  signed_in: boolean
   // What they may do today; every one for the titular.
   permissions: Permission[]
   appointments: StaffAppointment[]
@@ -87,6 +89,11 @@ export function appoint(personId: string, body: Term & { title_id: string }): Pr
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+/** "Reenviar invitación": the invite's email again, while they have never signed in. */
+export function resendInvite(personId: string): Promise<void> {
+  return apiFetch<void>(`/api/staff/${encodeURIComponent(personId)}/resend`, { method: 'POST' })
 }
 
 function appointmentPath(personId: string, appointmentId: string): string {
@@ -135,9 +142,12 @@ export type Title = {
   preset: PresetKey | null
   holders: number
   manageable: boolean
+  /** The Academia role whose permissions are exactly these, renamed or not: the invite
+   * form says in words what its holder sees. */
+  sees_like: 'administrador' | 'coach' | null
 }
 
-/** The gym's roles, and whether it has yet to choose how its team is organised. */
+/** The gym's roles, and whether it has none at all: Equipo then asks for a preset. */
 export type Titles = { titles: Title[]; setup_pending: boolean }
 
 export const titlesQuery = queryOptions({
@@ -165,7 +175,7 @@ export function addPreset(preset: PresetKey): Promise<Title[]> {
   return apiFetch<Title[]>('/api/titles/presets', { method: 'POST', body: JSON.stringify({ preset }) })
 }
 
-/** A new gym's first choice: a preset, or none. */
-export function chooseSetup(preset: PresetKey | null): Promise<Titles> {
+/** A gym with no role picks a preset to start from. */
+export function chooseSetup(preset: PresetKey): Promise<Titles> {
   return apiFetch<Titles>('/api/titles/setup', { method: 'POST', body: JSON.stringify({ preset }) })
 }

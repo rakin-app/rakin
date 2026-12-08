@@ -757,13 +757,60 @@ def test_a_preset_is_added_once_by_name(client: TestClient, db: Database, gym: u
     assert len(log(db, gym, "title_created")) == 5
 
 
-# --- first-run setup ----------------------------------------------------------------------
-
-
-def test_a_new_gym_chooses_once_how_its_team_is_organised(
-    client: TestClient, db: Database, gym: uuid.UUID
+def test_a_role_with_an_academia_roles_permissions_reads_like_it(
+    client: TestClient, gym: uuid.UUID
 ) -> None:
-    assert client.get("/api/titles", headers=as_gym(gym)).json()["setup_pending"] is True
+    """Renamed or made by hand, its permissions decide which line the invite form shows."""
+    made = client.post(
+        "/api/titles",
+        json={"name": "Instructor", "permissions": sorted(COACH.permissions), "public": True},
+        headers=as_gym(gym),
+    )
+    assert made.status_code == 201, made.text
+    tesorero = client.post(
+        "/api/titles",
+        json={"name": "Tesorera", "permissions": ["money_read"], "public": False},
+        headers=as_gym(gym),
+    )
+    assert tesorero.status_code == 201, tesorero.text
+
+    sees = {t["name"]: t["sees_like"] for t in titles(client, gym)}
+
+    assert sees == {
+        "Administrador": "administrador",
+        "Coach": "coach",
+        "Instructor": "coach",
+        "Tesorera": None,
+    }
+
+
+# --- the template question (#576) ---------------------------------------------------------
+
+
+def setup_pending(client: TestClient, gym: uuid.UUID) -> bool:
+    response = client.get("/api/titles", headers=as_gym(gym))
+    assert response.status_code == 200, response.text
+    return bool(response.json()["setup_pending"])
+
+
+def archive_every_role(client: TestClient, gym: uuid.UUID) -> None:
+    for title in titles(client, gym):
+        archived = client.post(f"/api/titles/{title['id']}/archive", headers=as_gym(gym))
+        assert archived.status_code == 204, archived.text
+
+
+def test_a_new_gym_has_its_roles_and_no_question(client: TestClient, gym: uuid.UUID) -> None:
+    assert [t["name"] for t in titles(client, gym)] == ["Administrador", "Coach"]
+    assert setup_pending(client, gym) is False
+    choose = client.post("/api/titles/setup", json={"preset": CLUB_FEDERADO}, headers=as_gym(gym))
+    assert choose.status_code == 409
+
+
+def test_a_gym_with_every_role_archived_is_asked_and_picks_a_preset(
+    client: TestClient, gym: uuid.UUID
+) -> None:
+    archive_every_role(client, gym)
+    assert setup_pending(client, gym) is True
 
     response = client.post("/api/titles/setup", json={"preset": CLUB_FEDERADO}, headers=as_gym(gym))
 
@@ -771,33 +818,28 @@ def test_a_new_gym_chooses_once_how_its_team_is_organised(
     answer = response.json()
     assert answer["setup_pending"] is False
     assert [t["name"] for t in answer["titles"]] == [t.name for t in PRESETS[CLUB_FEDERADO]]
-    assert (
-        client.post("/api/titles/setup", json={"preset": None}, headers=as_gym(gym)).status_code
-        == 409
-    )
+    assert setup_pending(client, gym) is False
+    again = client.post("/api/titles/setup", json={"preset": ACADEMIA}, headers=as_gym(gym))
+    assert again.status_code == 409
 
 
-def test_a_new_gym_may_start_with_no_roles(
-    client: TestClient, db: Database, gym: uuid.UUID
-) -> None:
-    response = client.post("/api/titles/setup", json={"preset": None}, headers=as_gym(gym))
-    assert response.status_code == 200, response.text
-    assert response.json()["titles"] == []
-    # And keeps the Academia roles when it picks them.
-    other = seed_gym(db, unique_slug("equipo"))
-    kept = client.post("/api/titles/setup", json={"preset": ACADEMIA}, headers=as_gym(other))
+def test_the_academia_preset_comes_back_under_new_ids(client: TestClient, gym: uuid.UUID) -> None:
+    before = {t["id"] for t in titles(client, gym)}
+    archive_every_role(client, gym)
+
+    kept = client.post("/api/titles/setup", json={"preset": ACADEMIA}, headers=as_gym(gym))
+
+    assert kept.status_code == 200, kept.text
     assert [t["name"] for t in kept.json()["titles"]] == ["Administrador", "Coach"]
+    # The archived ones keep their ids, for the history.
+    assert not before & {t["id"] for t in kept.json()["titles"]}
 
 
-def test_a_gym_with_its_team_appointed_has_nothing_to_choose(
-    client: TestClient, db: Database, gym: uuid.UUID
-) -> None:
-    person_in(db, gym, "coach")
-    assert client.get("/api/titles", headers=as_gym(gym)).json()["setup_pending"] is False
-    assert (
-        client.post("/api/titles/setup", json={"preset": None}, headers=as_gym(gym)).status_code
-        == 409
-    )
+def test_the_question_takes_a_preset_never_none(client: TestClient, gym: uuid.UUID) -> None:
+    archive_every_role(client, gym)
+    response = client.post("/api/titles/setup", json={"preset": None}, headers=as_gym(gym))
+    assert response.status_code == 422
+    assert setup_pending(client, gym) is True
 
 
 # --- Historial ----------------------------------------------------------------------------

@@ -43,6 +43,8 @@ function team(role: string): StaffMember[] {
       role: 'owner',
       since,
       account_holder: true,
+      // Never signed in, as `app.gyms create` leaves a titular: no invite to wait on.
+      signed_in: false,
       permissions: [...ADMIN_PERMISSIONS, 'expenses_read', 'expenses_write'],
       appointments: [],
       manageable: false,
@@ -55,6 +57,7 @@ function team(role: string): StaffMember[] {
       role: 'admin',
       since,
       account_holder: false,
+      signed_in: true,
       permissions: ADMIN_PERMISSIONS,
       appointments: [
         {
@@ -77,6 +80,7 @@ function team(role: string): StaffMember[] {
       role: 'coach',
       since,
       account_holder: false,
+      signed_in: true,
       permissions: COACH_PERMISSIONS,
       appointments: [
         {
@@ -104,8 +108,18 @@ function roles(role: string): Title[] {
       preset: 'academia',
       holders: 1,
       manageable: role === 'owner',
+      sees_like: 'administrador',
     },
-    { id: 't-coach', name: 'Coach', permissions: COACH_PERMISSIONS, public: true, preset: 'academia', holders: 1, manageable: true },
+    {
+      id: 't-coach',
+      name: 'Coach',
+      permissions: COACH_PERMISSIONS,
+      public: true,
+      preset: 'academia',
+      holders: 1,
+      manageable: true,
+      sees_like: 'coach',
+    },
   ]
 }
 
@@ -122,9 +136,11 @@ function stubApi({
   invite,
   answers = {},
   pending = false,
-}: { role?: string; invite?: Answer; answers?: Record<string, Answer>; pending?: boolean } = {}) {
+  invitePending = false,
+}: { role?: string; invite?: Answer; answers?: Record<string, Answer>; pending?: boolean; invitePending?: boolean } = {}) {
   const calls: Call[] = []
-  let staff = team(role)
+  // Carla, invited and never signed in.
+  let staff = team(role).map((m) => (invitePending && m.person_id === 'a' ? { ...m, signed_in: false } : m))
   let titles = roles(role)
   let setupPending = pending
   vi.stubGlobal(
@@ -164,6 +180,7 @@ function stubApi({
     }
     if (path === '/api/staff/c/appointments/ap-c' && method === 'PATCH') return { status: 204 }
     if (path === '/api/staff/c/appointments' && method === 'POST') return { status: 201, body: staff[2] }
+    if (path === '/api/staff/a/resend' && method === 'POST') return { status: 204 }
     if (path === '/api/titles' && method === 'POST') {
       const created: Title = {
         id: 't-new',
@@ -173,6 +190,7 @@ function stubApi({
         preset: null,
         holders: 0,
         manageable: true,
+        sees_like: null,
       }
       titles = [...titles, created]
       return { status: 201, body: created }
@@ -316,9 +334,76 @@ describe('Ajustes: Equipo, Personas', () => {
     const options = within(within(add).getByLabelText(copy.panel.role)).getAllByRole('option')
     expect(options.map((o) => o.textContent)).toEqual(['Coach'])
   })
+  it('says an invite is not yet accepted, and resends it from their panel', async () => {
+    const calls = stubApi({ invitePending: true })
+    renderAt('/admin/ajustes/equipo')
+
+    const region = await people()
+    expect(await rowButton(region, 'Carla')).toHaveTextContent(copy.people.pending)
+    // Signed in, or the titular: nothing pending.
+    expect(await rowButton(region, 'Beto')).not.toHaveTextContent(copy.people.pending)
+    expect(within(region).getByRole('listitem', { name: 'Martín' })).not.toHaveTextContent(copy.people.pending)
+
+    const panel = await open('Carla')
+    await userEvent.click(within(panel).getByRole('button', { name: copy.panel.resend }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(copy.panel.resent('carla@example.cl'))
+    expect(posts(calls)).toEqual([{ method: 'POST', path: '/api/staff/a/resend', body: undefined }])
+  })
+
+  it('offers no resend once they have signed in', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/equipo')
+
+    const panel = await open('Carla')
+    expect(within(panel).queryByRole('button', { name: copy.panel.resend })).not.toBeInTheDocument()
+    expect(panel).not.toHaveTextContent(copy.people.pending)
+  })
 })
 
 describe('Ajustes: Equipo, Invitar', () => {
+  it('says under each role what that person sees', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/equipo')
+
+    const invite = await openInvite()
+    const coach = within(invite).getByRole('checkbox', { name: 'Coach' })
+    expect(coach).toHaveAccessibleDescription(form.seesCoach)
+    expect(form.seesCoach).toContain('No ve pagos ni ajustes.')
+    await userEvent.click(coach)
+    expect(within(invite).getByText(form.seesCoach)).toBeVisible()
+    expect(within(invite).getByRole('checkbox', { name: 'Administrador' })).toHaveAccessibleDescription(form.seesAdmin)
+  })
+
+  it("says what any other role sees from its permissions' help, or that it sees nothing", async () => {
+    const own = (id: string, name: string, permissions: Permission[], sees_like: Title['sees_like'] = null): Title => ({
+      id,
+      name,
+      permissions,
+      sees_like,
+      public: true,
+      preset: null,
+      holders: 0,
+      manageable: true,
+    })
+    const titles = [
+      own('t-tes', 'Tesorera', ['money_read', 'money_write', 'expenses_read']),
+      own('t-dir', 'Director', []),
+      // A Coach renamed: the API says it holds the Coach's permissions.
+      own('t-sensei', 'Sensei', ['attendance', 'members_add'], 'coach'),
+    ]
+    stubApi({ answers: { 'GET /api/titles': { body: { titles, setup_pending: false } } } })
+    renderAt('/admin/ajustes/equipo')
+
+    const invite = await openInvite()
+    // "Registrar pagos" says it sees them too: its help alone, not "Ver ingresos"'.
+    expect(within(invite).getByRole('checkbox', { name: 'Tesorera' })).toHaveAccessibleDescription(
+      `${copy.help.money_write} ${copy.help.expenses_read}`,
+    )
+    expect(within(invite).getByRole('checkbox', { name: 'Director' })).toHaveAccessibleDescription(form.seesNothing)
+    expect(within(invite).getByRole('checkbox', { name: 'Sensei' })).toHaveAccessibleDescription(form.seesCoach)
+  })
+
   it('invites someone to the roles ticked, from today', async () => {
     const calls = stubApi()
     renderAt('/admin/ajustes/equipo')
@@ -496,25 +581,29 @@ describe('Ajustes: Equipo, Cargos', () => {
   })
 })
 
-describe('Ajustes: Equipo, first-run and Historial', () => {
-  it('asks a new gym how its team is organised, once', async () => {
+describe('Ajustes: Equipo, the template question and Historial', () => {
+  it('asks a gym with no roles which preset to start from', async () => {
     const calls = stubApi({ pending: true })
     renderAt('/admin/ajustes/equipo')
 
     const setup = await within(await section()).findByRole('region', { name: copy.setup.title })
-    await userEvent.click(within(setup).getByRole('button', { name: copy.setup.none }))
+    // A preset or nothing: no "Sin plantilla" to leave the gym with no role again.
+    expect(within(setup).getAllByRole('button')).toHaveLength(2)
+    await userEvent.click(within(setup).getByRole('button', { name: copy.setup.choose(copy.presets.academia!) }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(copy.setup.chosen)
     expect(within(await section()).queryByRole('region', { name: copy.setup.title })).not.toBeInTheDocument()
-    expect(posts(calls)).toEqual([{ method: 'POST', path: '/api/titles/setup', body: { preset: null } }])
+    expect(posts(calls)).toEqual([{ method: 'POST', path: '/api/titles/setup', body: { preset: 'academia' } }])
   })
 
-  it('is not asked of a gym that has chosen', async () => {
+  it('is not asked of a gym that has roles, a new one included', async () => {
     stubApi()
     renderAt('/admin/ajustes/equipo')
 
     await people()
     expect(within(await section()).queryByRole('region', { name: copy.setup.title })).not.toBeInTheDocument()
+    // Cargos says roles are the gym's to rename.
+    expect(await cargos()).toHaveTextContent(copy.titles.intro)
   })
 
   it('lists the history, newest first, only once opened', async () => {
