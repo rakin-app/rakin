@@ -40,6 +40,8 @@ Run it from this worktree. Compose names its containers and volumes after the wo
    docker compose exec -T postgres psql -U rakin -d rakin -c \
      "UPDATE gym SET theme = substring(slug from 6) WHERE slug LIKE 'demo-%'"
    ```
+   A gym made this way opens on **Términos** for its owner until they are accepted. Accept them as `owner.bosque` and `owner.volcan` to see those gyms' empty screens, and leave `owner.oceano`'s pending to audit Términos; accept them afterwards to audit Océano.
+
    To see a theme on real data too, switch Academia Sur's in Ajustes › Gimnasio › Tema as its owner, and back to Bosque when done.
 4. **Sign-ins.** No email is sent locally: a link is written to the API's log. Ask for one and print it:
    ```bash
@@ -54,9 +56,18 @@ Run it from this worktree. Compose names its containers and volumes after the wo
    link diego.morales@example.com      # student: /me
    link owner.oceano@example.com       # owner of an empty gym (and .bosque, .volcan)
    ```
+   **An operator**, for Plataforma: grant one, ask for a link from the platform's own sign-in, and take it from the API's log the same way:
+   ```bash
+   docker compose run --rm api python -m app.operators grant --email operadora@example.com --name "Operadora Demo"
+   curl -fsS -X POST -H 'content-type: application/json' -d '{"email":"operadora@example.com"}' "$PUBLIC_BASE_URL/api/platform/auth/link" >/dev/null
+   sleep 1
+   docker compose logs api --no-log-prefix | grep -o "$PUBLIC_BASE_URL/api/platform/auth/callback?token=[^\"\\\\]*" | tail -1
+   ```
    With Chrome DevTools, open each link in a page of its own `isolatedContext` (`owner`, `coach`, `student`, `oceano`, …), so the sessions live side by side, and press **Entrar**. Staff land on `/admin`, the student on `/me`.
-5. **Viewports.** Set sizes with `emulate` (`viewport: "390x844x3,mobile,touch"`, `"1280x800x1"`), not `resize_page`: a window does not shrink below about 500px. Check `document.documentElement.scrollWidth` against `innerWidth` for sideways scroll.
-6. **Afterwards**, `docker compose down -v` takes the stack and its data away.
+5. **Material de estudio.** The seed has none: share one on a class as the coach, then read it on `/me` as the student.
+6. **Audit scripts.** `evaluate_script` with `sourcePath` reads only files inside the workspace: keep audit scripts under `.ux-qa/`, not the session scratchpad.
+7. **Viewports.** Set sizes with `emulate` (`viewport: "390x844x3,mobile,touch"`, `"1280x800x1"`), not `resize_page`: a window does not shrink below about 500px. Check `document.documentElement.scrollWidth` against `innerWidth` for sideways scroll.
+8. **Afterwards**, `docker compose down -v` takes the stack and its data away.
 
 ## Screens
 
@@ -65,24 +76,33 @@ Every main screen, at **390×844** and **1280×800**. Keep this list current: wh
 | Screen | Path | As |
 |--------|------|----|
 | Entrar, and the link's page | `/ingresar`, `/api/auth/callback?…` | signed out |
+| Términos, before a new gym's data goes in | `/admin` as the owner of a gym whose terms are still pending | empty-gym owner |
 | Hoy, with data and empty | `/admin` | owner, coach, empty-gym owner (its setup checklist) |
 | Alumnos, its filters and Exalumnos | `/admin/alumnos` | owner, coach |
 | Nuevo alumno, and a former student | `/admin/alumnos/nuevo` | owner |
 | Importar: Alumnos, Grados, Pagos tabs, recent imports and Deshacer importación | `/admin/alumnos/importar` (try `backend/app/seed/demo_import.csv`) | owner |
-| Ficha: plan, data, family, grades and Grados anteriores, history, Pagos anteriores, custom fields, the Libro and Corregir | `/admin/alumnos/<id>` | owner, coach |
+| Ficha: plan, data, family, grades and Grados anteriores, history, Pagos anteriores, custom fields, the Libro and its corrections (Anular, Mover, Cambiar monto, Condonar, Mover vencimiento), Dar de baja → Deshacer la baja | `/admin/alumnos/<id>` | owner, coach |
 | Clases | `/admin/clases` | owner, coach |
 | Entrada: checking people in at the door | `/admin/entrada` | owner, coach |
 | A class: roster and attendance | `/admin/clases/<id>` | coach |
+| Material de estudio: sharing it on a class | `/admin/clases/<id>` | coach |
 | The class timer | `/admin/clases/<id>/timer` | coach |
 | Pagos and the Libro | `/admin/pagos` | owner |
 | Validar comprobante | `/admin/pagos/comprobantes` | owner |
+| Resumen del mes | `/admin/pagos/resumen` | owner |
 | Cobros extra, a new one, one cobro | `/admin/pagos/cobros`, `…/nuevo`, `…/<id>` | owner |
-| Ajustes, every section: Gimnasio (theme, logo), Planes, Programas, Horario, Etiquetas, Bloques, Graduación, Campos, Requisitos, Equipo, Inscripción, Cuenta | `/admin/ajustes/<section>` | owner |
+| Finanzas, the month and the year | `/admin/finanzas` | owner |
+| Gastos: Gastos, Gastos fijos and Categorías | `/admin/finanzas/gastos` | owner |
+| Ajustes, every section: Gimnasio (theme, logo, Términos aceptados), Planes, Programas, Horario, Etiquetas, Bloques, Graduación, Campos, Requisitos, Equipo, Inscripción, Cuenta | `/admin/ajustes/<section>` | owner |
 | Ajustes › Requisitos: making one, and how it reads on a ficha | `/admin/ajustes/requisitos` | owner |
-| Mi página: plans, paying and sending a proof, grades | `/me` | student |
+| Mi página: plans, paying and sending a proof, grades, Material de estudio | `/me` | student |
+| Mis datos, and its download | `/me/datos` | student |
 | The join form | `/unirse/<token>` (the link from Ajustes › Inscripción) | signed out |
 | Política de privacidad | `/privacidad` | signed out |
+| Plataforma: Entrar, the gyms, a new gym, one gym | `/plataforma/ingresar`, `/plataforma`, `/plataforma/nuevo`, `/plataforma/<id>` | operator |
 | Not found | any unknown path | signed in |
+
+Left out on purpose: `/`, which only sends a signed-in visitor on to `/admin` or `/me`, and `/admin/pagos/gastos`, the old address of Gastos, which only redirects to `/admin/finanzas/gastos`.
 
 ## Checklist
 
