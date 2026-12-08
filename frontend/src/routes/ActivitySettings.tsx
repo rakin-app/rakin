@@ -103,7 +103,7 @@ export function ActivitySettings() {
               {' '}
               <span>
                 {copy.gradesWhere}{' '}
-                <Link to="/admin/ajustes/graduacion" className="tap-link">
+                <Link to="/admin/ajustes/graduacion" className="tap-link tap-link--inline activities__link">
                   {copy.gradesLink}
                 </Link>
                 {copy.gradesEnd}
