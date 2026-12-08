@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { Link } from '@tanstack/react-router'
 import { classTagsQuery, pickableTags } from '../api/classTags'
 import {
   closeDay,
@@ -298,6 +299,9 @@ function SlotForm({
     return (
       <Card as="div" className="settings__card settings__form">
         <p className="settings__note">{form.noClassTypes}</p>
+        <Link to="/admin/ajustes/programas" className="tap-link settings__link">
+          {form.toPrograms}
+        </Link>
         <div className="settings__actions">
           <Button onClick={onCancel}>
             {form.cancel}
@@ -358,7 +362,17 @@ function SlotForm({
           )}
         </Field>
       </div>
-      <Field label={form.coach}>
+      <Field
+        label={form.coach}
+        hint={
+          <>
+            {form.coachHint}
+            <Link to="/admin/ajustes/equipo" className="tap-link tap-link--inline">
+              {form.toStaff}
+            </Link>
+          </>
+        }
+      >
         {(props) => (
           <Select {...props} value={chosenCoach} onChange={(e) => setCoachId(e.target.value)}>
             {coachChoices.map((person) => (

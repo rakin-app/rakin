@@ -203,6 +203,9 @@ export const w = {
   get coach() {
     return coach().one
   },
+  get Coach() {
+    return cap(coach().one)
+  },
   get coaches() {
     return coach().many
   },
