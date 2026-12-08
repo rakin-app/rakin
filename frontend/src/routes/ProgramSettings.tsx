@@ -113,19 +113,18 @@ export function ProgramSettings() {
           )
         }
       />
-      {notice && (
-        <Banner tone="done">
-          {notice.message}
-          {notice.toSchedule && (
-            <>
-              {' '}
-              <Link to="/admin/ajustes/horario" className="tap-link tap-link--inline">
-                {copy.toSchedule}
-              </Link>
-            </>
-          )}
-        </Banner>
-      )}
+      {notice &&
+        (notice.toSchedule ? (
+          // The link on its own line: in the done green, a link inside the sentence reads as text.
+          <Banner tone="done" as="div">
+            <p>{notice.message}</p>
+            <Link to="/admin/ajustes/horario" className="tap-link settings__link">
+              {copy.toSchedule}
+            </Link>
+          </Banner>
+        ) : (
+          <Banner tone="done">{notice.message}</Banner>
+        ))}
       {isOpen('program', 'new') && <ProgramForm onCancel={close} onDone={done} />}
       {programs.data.length === 0 ? (
         <p className="settings__note">{copy.empty}</p>
