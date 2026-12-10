@@ -38,7 +38,7 @@ soporte@rakin.app
 
 **Within 1 business day** of receiving it, or of the member naming the gym (clause 11).
 
-1. **Find the gym's privacy email.** It is on the gym's public privacy notice, `https://<slug>.rakin.app/privacidad`, which shows what the owner set in **Ajustes › Gimnasio › Datos de privacidad** (the tab is named with the gym's own word, so it may read Academia, Club or Dojo) (*Correo para solicitudes sobre datos personales*). If the gym has not set one, use its titular's email, and its breach contact from the password manager ([incident response](incident-response.md#gym-breach-contacts)) as a copy.
+1. **Find the gym's privacy email.** It is on the gym's public privacy notice, `https://<slug>.rakin.app/privacidad`, which shows what the owner set in **Ajustes › Gimnasio › Datos de privacidad** (*Correo para solicitudes sobre datos personales*). The Gimnasio tab is named with the gym's own word, so it may read Academia, Club or Dojo. If the gym has not set one, use its titular's email, and its breach contact from the password manager ([incident response](incident-response.md#gym-breach-contacts)) as a copy.
 2. **Forward the member's whole message**, as received, with the template below. Do not summarise it or leave parts out: what they asked is the gym's to read.
 3. **Tell the member**, with the second template. Name the gym and the date it was forwarded, and nothing else about it.
 4. **Open the row** (§3).
