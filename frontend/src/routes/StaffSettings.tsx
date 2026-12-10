@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { holds, myAccessQuery, type Access, type Permission } from '../api/me'
 import { duplicateOf } from '../api/people'
@@ -40,8 +40,10 @@ import {
   Section,
   SectionTitle,
 } from '../components/Card'
+import { cx } from '../components/classNames'
+import { useFocusFirstInvalid, useFocusOnOpen, useRefusal } from '../components/focusInvalid'
 import { ChevronRightIcon } from '../components/icons'
-import { Input, Select } from '../components/Field'
+import { FieldError, Input, Select, type ControlProps } from '../components/Field'
 import { Loading } from '../components/Loading'
 import { formatPhone, isoDay, monthYear, shortDate } from '../format'
 import { t } from '../i18n/es'
@@ -460,6 +462,9 @@ function AddAppointment({
   const [titleId, setTitleId] = useState(choices[0]?.id ?? '')
   const [from, setFrom] = useState(today())
   const [until, setUntil] = useState('')
+  // Opened with the person's panel, its Cargo takes focus (#596); a refusal, the dates.
+  const formRef = useFocusOnOpen<HTMLFormElement>()
+  const termError = useId()
   const save = useSubmit({
     mutationFn: () => appoint(member.person_id, { title_id: titleId, starts_on: from, ...(until ? { ends_on: until } : {}) }),
     onSuccess: async () => {
@@ -468,15 +473,23 @@ function AddAppointment({
       await refresh()
     },
   })
+  useFocusFirstInvalid(formRef, save.error)
   if (choices.length === 0) return <p className="settings__detail">{copy.panel.noneToGive}</p>
   const error =
     statusOf(save.error) === 409 ? copy.panel.overlaps : statusOf(save.error) === 422 ? copy.panel.badTerm : undefined
+  // An overlap, or a term that ends before it starts, is both dates': each is marked and
+  // described by the one error under them.
+  const dated = (props: ControlProps) => ({
+    ...props,
+    'aria-invalid': error !== undefined,
+    'aria-describedby': cx(props['aria-describedby'], error !== undefined && termError) || undefined,
+  })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     save.mutate()
   }
   return (
-    <form className="team__add" aria-label={copy.panel.add} onSubmit={submit} noValidate>
+    <form ref={formRef} className="team__add" aria-label={copy.panel.add} onSubmit={submit} noValidate>
       <p className="settings__legend">{copy.panel.add}</p>
       <Field label={copy.panel.role}>
         {(props) => (
@@ -491,12 +504,13 @@ function AddAppointment({
       </Field>
       <div className="team__dates">
         <Field label={copy.panel.from}>
-          {(props) => <Input {...props} type="date" required value={from} onChange={(e) => setFrom(e.target.value)} />}
+          {(props) => <Input {...dated(props)} type="date" required value={from} onChange={(e) => setFrom(e.target.value)} />}
         </Field>
-        <Field label={copy.panel.until} hint={copy.panel.untilHint} error={error}>
-          {(props) => <Input {...props} type="date" value={until} onChange={(e) => setUntil(e.target.value)} />}
+        <Field label={copy.panel.until} hint={copy.panel.untilHint}>
+          {(props) => <Input {...dated(props)} type="date" value={until} onChange={(e) => setUntil(e.target.value)} />}
         </Field>
       </div>
+      {error && <FieldError id={termError}>{error}</FieldError>}
       {save.isError && !error && <Banner tone="error">{copy.actionFailed}</Banner>}
       <div className="settings__actions">
         <Button type="submit" disabled={save.isPending || !from} busy={save.isPending}>
@@ -615,6 +629,9 @@ function TitleForm({
   const [permissions, setPermissions] = useState<Permission[]>(title?.permissions ?? [])
   const [warned, setWarned] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  // Opened, its Nombre takes focus (#596); refused, the field that says why.
+  const formRef = useFocusOnOpen<HTMLFormElement>()
+  const warningId = useId()
 
   const toggle = (permission: Permission, on: boolean) => {
     if (on) setPermissions(withImplied([...permissions, permission]))
@@ -642,6 +659,12 @@ function TitleForm({
       await refresh()
     },
   })
+  useFocusFirstInvalid(formRef, save.error)
+  // Held back to say what it widens: no field is wrong, so the confirming button takes
+  // focus, described by the warning, and a screen reader reads both.
+  useEffect(() => {
+    if (warned) formRef.current?.querySelector<HTMLElement>('button[type="submit"]')?.focus()
+  }, [formRef, warned])
   const pending = save.isPending || archive.isPending
   const errors = validationErrors(save.error)
   const nameError =
@@ -662,6 +685,7 @@ function TitleForm({
 
   return (
     <form
+      ref={formRef}
       className={cardClass({}, 'settings__card settings__form')}
       aria-label={title?.name ?? copy.titles.form.title}
       onSubmit={submit}
@@ -709,7 +733,7 @@ function TitleForm({
         })}
       </fieldset>
       {warned && (
-        <Banner tone="warning">
+        <Banner tone="warning" id={warningId}>
           {copy.titles.widens(copy.titles.holders(title!.holders), joined(inWords(added)).toLowerCase())}
         </Banner>
       )}
@@ -720,7 +744,13 @@ function TitleForm({
         <Button disabled={pending} onClick={onCancel}>
           {copy.cancel}
         </Button>
-        <Button type="submit" variant="primary" disabled={pending} busy={save.isPending}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={pending}
+          busy={save.isPending}
+          aria-describedby={warned ? warningId : undefined}
+        >
           {warned ? copy.titles.widensConfirm : copy.titles.save}
         </Button>
       </div>
@@ -845,6 +875,11 @@ function InviteForm({
   const [roles, setRoles] = useState<string[]>([])
   const [rolesNeeded, setRolesNeeded] = useState(false)
   const set = (field: keyof Drafts, value: string) => setDrafts({ ...drafts, [field]: value })
+  // Opened, its Nombre takes focus and the form comes into view (#596); refused, by its
+  // own check or the API's, the first field that says why.
+  const formRef = useFocusOnOpen<HTMLFormElement>()
+  const refuse = useRefusal(formRef)
+  const rolesError = useId()
 
   const save = useSubmit({
     // The optional ones only when typed: an empty RUT or phone is none, not an invalid one.
@@ -863,6 +898,7 @@ function InviteForm({
       await refresh()
     },
   })
+  useFocusFirstInvalid(formRef, save.error)
   // A 409 is someone already on the staff, or an email another person here has.
   const taken = statusOf(save.error) === 409
   const emailTaken = duplicateOf(save.error)?.code === 'email_in_gym'
@@ -881,13 +917,20 @@ function InviteForm({
     event.preventDefault()
     if (roles.length === 0) {
       setRolesNeeded(true)
+      refuse()
       return
     }
     save.mutate()
   }
 
   return (
-    <form className={cardClass({}, 'settings__card settings__form')} aria-label={copy.form.title} onSubmit={submit} noValidate>
+    <form
+      ref={formRef}
+      className={cardClass({}, 'settings__card settings__form')}
+      aria-label={copy.form.title}
+      onSubmit={submit}
+      noValidate
+    >
       <SectionTitle className="settings__legend">{copy.form.title}</SectionTitle>
       <Field label={copy.form.name} error={error('name')}>
         {(props) => (
@@ -914,12 +957,18 @@ function InviteForm({
           />
         )}
       </Field>
-      <fieldset className="team__permissions" aria-describedby="invite-roles-hint">
+      {/* With no role to tick, the group itself is what is refused, and focused. */}
+      <fieldset
+        className="team__permissions"
+        aria-describedby={cx('invite-roles-hint', rolesNeeded && rolesError)}
+        aria-invalid={rolesNeeded && choices.length === 0 ? true : undefined}
+        tabIndex={rolesNeeded && choices.length === 0 ? -1 : undefined}
+      >
         <legend className="settings__legend">{copy.form.roles}</legend>
         <p className="settings__detail" id="invite-roles-hint">
           {choices.length > 0 ? copy.form.rolesHint : copy.panel.noneToGive}
         </p>
-        {choices.map((title) => (
+        {choices.map((title, index) => (
           // The line says what the role sees, outside the label: the checkbox is named
           // by the role alone, and described by its line.
           <div key={title.id} className="team__role-choice">
@@ -927,7 +976,9 @@ function InviteForm({
               <input
                 type="checkbox"
                 checked={roles.includes(title.id)}
-                aria-describedby={`invite-sees-${title.id}`}
+                // Refused with none ticked, the first is focused and says so (#596).
+                aria-invalid={rolesNeeded && index === 0}
+                aria-describedby={cx(`invite-sees-${title.id}`, rolesNeeded && index === 0 && rolesError)}
                 onChange={(e) => {
                   setRolesNeeded(false)
                   setRoles(e.target.checked ? [...roles, title.id] : roles.filter((r) => r !== title.id))
@@ -940,11 +991,7 @@ function InviteForm({
             </p>
           </div>
         ))}
-        {rolesNeeded && (
-          <p className="field__error" role="alert">
-            {copy.form.rolesNeeded}
-          </p>
-        )}
+        {rolesNeeded && <FieldError id={rolesError}>{copy.form.rolesNeeded}</FieldError>}
       </fieldset>
       <div className="team__dates">
         <Field label={copy.form.from}>
