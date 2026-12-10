@@ -195,6 +195,26 @@ def test_a_contact_the_gym_does_not_have_is_refused(
     assert response.json()["detail"] == "no_phone"
 
 
+def test_a_term_that_ends_the_day_it_starts_takes_no_contact(
+    client: TestClient, db: Database, gym: uuid.UUID
+) -> None:
+    # Such a term grants nothing (0071; one ended on the day it started): it is not in
+    # its holder's list, and the function that sets a contact agrees and refuses it.
+    coach, _ = officer(db, gym)
+    day = seeded_today() + timedelta(days=7)
+    response = appoint(client, gym, coach, academia(gym, "coach"), starts_on=day)
+    assert response.status_code == 201, response.text
+    (appointment,) = held(client, gym, coach)
+    admin(db, "UPDATE staff_title SET ends_on = starts_on WHERE id = $1", appointment["id"])
+    assert held(client, gym, coach) == []
+
+    response = choose(client, gym, coach, appointment["id"], "phone")
+
+    assert response.status_code == 404, response.text
+    stored = admin(db, "SELECT public_contact FROM staff_title WHERE id = $1", appointment["id"])
+    assert stored[0]["public_contact"] is None
+
+
 def test_only_current_appointments_show_and_a_vacant_public_role_says_so(
     client: TestClient, db: Database, gym: uuid.UUID
 ) -> None:

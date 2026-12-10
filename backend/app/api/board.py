@@ -35,14 +35,16 @@ NO_EMAIL = HTTPException(status.HTTP_409_CONFLICT, "no_email")
 NO_PHONE = HTTPException(status.HTTP_409_CONFLICT, "no_phone")
 
 # Each live public role of the gym, with each of its holders today if any: in the gym's
-# order of roles, then by name. Rakin's own roles (`system`) are never public.
+# order of roles, then by name. Rakin's own roles (`system`) are never public. A holder
+# is joined to their `gym_person` row inside the outer join, so one without it could
+# only leave the role vacant, never an officer with no name.
 BOARD = f"""
     SELECT t.name AS title_name, st.person_id, gp.name, st.public_contact, gp.email, gp.phone
     FROM gym_title t
     JOIN gym g ON g.id = t.gym_id
-    LEFT JOIN staff_title st ON st.title_id = t.id AND st.gym_id = t.gym_id
-        AND {CURRENT_APPOINTMENT}
-    LEFT JOIN gym_person gp ON gp.gym_id = st.gym_id AND gp.person_id = st.person_id
+    LEFT JOIN (
+        staff_title st JOIN gym_person gp ON gp.gym_id = st.gym_id AND gp.person_id = st.person_id
+    ) ON st.title_id = t.id AND st.gym_id = t.gym_id AND {CURRENT_APPOINTMENT}
     WHERE t.public AND t.archived_at IS NULL AND t.system IS NULL
     ORDER BY t.sort, lower(t.name), t.id, lower(gp.name), st.person_id
 """

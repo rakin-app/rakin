@@ -54,6 +54,7 @@ BEGIN
     SELECT st.* INTO held FROM staff_title st JOIN gym g ON g.id = st.gym_id
     WHERE st.id = $1 AND st.gym_id = gym AND st.person_id = me
       AND (st.ends_on IS NULL OR st.ends_on > (now() AT TIME ZONE g.timezone)::date)
+      AND st.ends_on IS DISTINCT FROM st.starts_on
     FOR UPDATE OF st;
     IF NOT FOUND THEN
         RETURN false;
