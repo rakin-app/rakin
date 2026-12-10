@@ -76,7 +76,7 @@ lawyer ([section 8](#8-for-the-lawyer)) and the accountant
 | Terms acceptance, `409 terms_pending` / `terms_outdated` | `app/legal`, migration 0081, `deploy.md` "Creating a gym" | A gating pattern a billing gate can copy. Priced terms are a new version every gym accepts |
 | Suspension (#439) and removal (#377) | `platform_suspend_gym`, `app/platform/removal.py` | The end of the line after non-payment, already built and already promised in clause 14 |
 | `integrations/` with no-op defaults | `payments.py` (`NoPaymentRail`), `humancheck.py` (Turnstile) | The shape of `integrations/platform_billing`, and the bot check for the application form |
-| Resumen del mes (#504) | written by the nightly job on the 1st | The visible proof of value that the trial must contain |
+| Resumen del mes (#504, its monthly snapshot #506) | written by the nightly job on the 1st | The visible proof of value that the trial must contain |
 | Términos de servicio §13 "Cuando Rakin tenga precio" | `docs/legal/terminos-de-servicio.md` | Promises **60 days' notice** and a new acceptance before any gym pays |
 
 Nothing stores a plan, a price, a subscription or a processor id. Nothing receives a
@@ -238,7 +238,7 @@ The price itself is the owner's decision and stays out of this document.
 | What comparable SaaS do | The self-serve gym tools: Gymdesk, Kicksite, Spark, TeamUp [^gym-table] | Rare | Promotions only |
 | Conversion evidence | Short trials convert a little better (7 ≤ 14 ≤ 30, small gaps) [^trial-len] | Over 61 days converts worst, but only by about 10 points [^recurly-trial] | Same, worse |
 | A full billing cycle in Rakin | Only for a gym that started on the 1st and imported its members on day one | **Always**: every start date contains one full calendar month | Two or three |
-| Its Resumen del mes (written on the 1st, #504) | Arrives for a gym that started in the last days of a month; for most, after the trial | **Always before the trial ends**: a gym starting on day *d* has its first full month's Resumen on the 1st of month +2, and its trial ends on day *d* of month +2. A flat 60 days misses it for a start on 2 July or 2 December (day 61) | Always |
+| Its Resumen del mes (written on the 1st, #506) | Arrives for a gym that started in the last days of a month; for most, after the trial | **Always before the trial ends.** A gym starting on day *d* between the 2nd and the 31st has its first full month's Resumen on the 1st of month +2, and its trial ends on day *d* of month +2. A gym starting on the 1st has its starting month as its first full month: that Resumen comes on the 1st of month +1, a month before its trial ends on the 1st of month +2. A flat 60 days misses it for a start on 2 July or 2 December (day 61) | Always |
 | Feels like a trial | Yes | Yes, if the emails count it down | No: it feels free, and the charge surprises |
 | Card on file that long | Fine | Acceptable with the −7 and −1 notices | The "forgot to cancel" risk grows |
 
@@ -478,8 +478,9 @@ typical, not promised.
 | 9 | **Notify the beta gyms**: 60 days before the new terms take effect (§13) | Step 8 | 60 days |
 
 Steps 1–7 can run while tickets 1–5 are built. Step 9's 60 days is the longest wait
-on the path to the first charge to a **current** gym. A new gym can pay on day one of
-its trial ending.
+on the path to the first charge to a **current** gym. It doesn't hold up a **new**
+gym: a new gym accepts the priced terms when it signs up, and its first charge comes
+when its trial ends.
 
 ## 7. Build plan
 
