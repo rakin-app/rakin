@@ -13,6 +13,9 @@ Writes, under `--out` (default `site/dist`):
 * `privacidad/index.html`: Rakin's own privacy notice,
   `docs/legal/aviso-de-privacidad-rakin.md`, rendered from its policy on, with
   its drafting notes left out;
+* `preguntas/index.html`: the FAQ for a gym setting itself up (#579),
+  `site/preguntas.md`, each question with the anchor the app's "¿Qué es esto?"
+  links to (`ANCHORS`);
 * `img/` and `video/`, the captures and loops `site/screenshots.py` takes, each named
   for its content (`hoy-390-2x.1a2b3c4d.webp`), so a capture taken again is never
   served from a browser's cache under its old name; `fonts/` and the icons and link
@@ -50,6 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 PUBLIC = ROOT / "frontend" / "public"
 NOTICE = ROOT / "docs" / "legal" / "aviso-de-privacidad-rakin.md"
+FAQ = SITE / "preguntas.md"
 LOCKUP_DARK = ROOT / "docs" / "brand" / "lockup-dark.svg"
 
 # TODO(#343): the alias the owner provides; one line to change.
@@ -69,17 +73,36 @@ FONTS = (
 )
 ICONS = ("favicon.svg", "favicon.ico", "apple-touch-icon.png", "og-image.png")
 
-NOTICE_PAGE = """<!doctype html>
+# The anchors the app links to (#575's "¿Qué es esto?", and the help after it): a
+# question in site/preguntas.md may be reworded, but its anchor stays, or the build fails.
+ANCHORS = (
+    "planes-tipos",
+    "planes-programa",
+    "planes-dos-a-la-vez",
+    "planes-clase-suelta",
+    "planes-matricula",
+    "planes-dia-de-cobro",
+    "equipo-cargos",
+    "equipo-invitar",
+    "equipo-invitacion-pendiente",
+    "equipo-horario-antes",
+    "horario-como-se-relacionan",
+    "horario-tipos-de-clase",
+    "horario-clase-unica",
+)
+
+# A text page of the site: the privacy notice, the FAQ.
+DOC_PAGE = """<!doctype html>
 <html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Aviso de privacidad · Rakin</title>
-    <meta name="description" content="Qué datos trata Rakin, para qué y cómo ejercer tus derechos." />
+    <title>{{TITLE}} · Rakin</title>
+    <meta name="description" content="{{DESCRIPTION}}" />
     <meta name="theme-color" content="#0f2e1b" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="canonical" href="https://rakin.app/privacidad/" />
+    <link rel="canonical" href="https://rakin.app/{{PATH}}/" />
     <style>{{STYLES}}</style>
   </head>
   <body>
@@ -95,7 +118,7 @@ NOTICE_PAGE = """<!doctype html>
     <footer class="footer">
       <div class="wrap">
         <p>Rakin · Membresías y pagos para academias</p>
-        <p><a href="/">Inicio</a> · <a href="{{STATUS_URL}}" target="_blank" rel="noopener">Estado del servicio</a> · <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+        <p><a href="/">Inicio</a> · <a href="/preguntas/">Preguntas frecuentes</a> · <a href="/privacidad/">Privacidad</a> · <a href="{{STATUS_URL}}" target="_blank" rel="noopener">Estado del servicio</a> · <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
       </div>
     </footer>
   </body>
@@ -151,6 +174,32 @@ def notice_html() -> str:
         raise SystemExit(
             f"build: {NOTICE.name} has unfilled placeholders: {', '.join(placeholders)}"
         )
+    return rendered
+
+
+def faq_html() -> str:
+    """The FAQ: its questions are h3s, each with the anchor its `{#…}` gives, under
+    a contents list (`[TOC]`) of the groups and their questions."""
+    text = FAQ.read_text()
+    md = markdown.Markdown(
+        extensions=["attr_list", "toc"],
+        extension_configs={"toc": {"toc_depth": "2-3", "title": "En esta página"}},
+        output_format="html",
+    )
+    rendered = md.convert(text)
+    ids = re.findall(r'<h[23] id="([^"]+)"', rendered)
+    if missing := [a for a in ANCHORS if a not in ids]:
+        raise SystemExit(f"build: {FAQ.name} has no question at #{', #'.join(missing)}")
+    # An anchor made from a question's words would move when it is reworded.
+    if unnamed := re.findall(r"^#{2,3} (?!.*\{#[a-z-]+\}$)(.*)$", text, re.M):
+        raise SystemExit(
+            f"build: {FAQ.name} has headings with no {{#anchor}}: {'; '.join(unnamed)}"
+        )
+    if len(ids) != len(set(ids)):
+        raise SystemExit(f"build: {FAQ.name} gives an anchor to two headings")
+    for target in re.findall(r'href="#([^"]+)"', rendered):
+        if target not in ids:
+            raise SystemExit(f"build: {FAQ.name} links to #{target}, which it does not have")
     return rendered
 
 
@@ -273,6 +322,7 @@ def build(out: Path, fonts: Path) -> None:
     if out.exists():
         shutil.rmtree(out)
     (out / "privacidad").mkdir(parents=True)
+    (out / "preguntas").mkdir()
     styles = (SITE / "styles.css").read_text()
     common = {
         "STYLES": styles,
@@ -285,7 +335,20 @@ def build(out: Path, fonts: Path) -> None:
     videos = fingerprint(SITE / "video", out / "video")
     page = shots(fill((SITE / "index.html").read_text(), **common), images, videos)
     (out / "index.html").write_text(page)
-    (out / "privacidad" / "index.html").write_text(fill(NOTICE_PAGE, BODY=notice_html(), **common))
+    notice = {
+        "TITLE": "Aviso de privacidad",
+        "DESCRIPTION": "Qué datos trata Rakin, para qué y cómo ejercer tus derechos.",
+        "PATH": "privacidad",
+    }
+    (out / "privacidad" / "index.html").write_text(
+        fill(DOC_PAGE, BODY=notice_html(), **notice, **common)
+    )
+    faq = {
+        "TITLE": "Preguntas frecuentes",
+        "DESCRIPTION": "Cómo configurar tu lugar en Rakin: planes, equipo, horario y clases.",
+        "PATH": "preguntas",
+    }
+    (out / "preguntas" / "index.html").write_text(fill(DOC_PAGE, BODY=faq_html(), **faq, **common))
 
     (out / "fonts").mkdir()
     for font in FONTS:

@@ -180,7 +180,7 @@ The rule allows `PUT` and `GET` with a `Content-Type` header from `PUBLIC_BASE_U
 
 ### The landing page: rakin.app
 
-`rakin.app` is a static page about Rakin (#343), served by production; staging serves the next release's at `sitio.staging.rakin.app`, with Rakin's privacy notice at `/privacidad/`. Its source is [`site/`](../site/): `index.html` and `styles.css`, the screenshots in `site/img/`, and [`site/build.py`](../site/build.py), which inlines the styles and the logo, renders [`docs/legal/aviso-de-privacidad-rakin.md`](legal/aviso-de-privacidad-rakin.md) and copies the fonts and icons. The `rakin-web` image runs it in a stage of its own and Caddy serves the result from `/srv/site` on `LANDING_HOST` (default `rakin.app`), with `www.` redirecting to it. So it ships with every release, and a change to the notice reaches the page on the next one.
+`rakin.app` is a static page about Rakin (#343), served by production; staging serves the next release's at `sitio.staging.rakin.app`, with Rakin's privacy notice at `/privacidad/` and the FAQ for a gym setting itself up at `/preguntas/`. Its source is [`site/`](../site/): `index.html` and `styles.css`, the screenshots in `site/img/`, and [`site/build.py`](../site/build.py), which inlines the styles and the logo, renders [`docs/legal/aviso-de-privacidad-rakin.md`](legal/aviso-de-privacidad-rakin.md) and [`site/preguntas.md`](../site/preguntas.md), and copies the fonts and icons. The `rakin-web` image runs it in a stage of its own and Caddy serves the result from `/srv/site` on `LANDING_HOST` (default `rakin.app`), with `www.` redirecting to it. So it ships with every release, and a change to the notice reaches the page on the next one.
 
 To see it locally: `cd frontend && npm install` (the fonts), then `uv run site/build.py` and open `site/dist/` with any static server, e.g. `python3 -m http.server -d site/dist`.
 
@@ -195,6 +195,8 @@ uv run site/screenshots.py            # or --only hoy-390, repeatable
 The hero's two screens, `hoy-390` and `hoy-1280`, are the page's LCP image (#461): the script also writes them at in-between widths and in AVIF, and the page preloads them. `uv run site/screenshots.py --hero` writes those again from the 2× captures on disk, with no stack. The loops' posters are set by the page's script once the page has loaded, so they never share the line with the hero.
 
 The contact address is `CONTACT_EMAIL` in `site/build.py`.
+
+The FAQ's questions each carry an anchor (`### ¿…? {#planes-dos-a-la-vez}`), which the app's "¿Qué es esto?" links to. Reword a question freely, but keep its anchor: `ANCHORS` in `site/build.py` lists the ones the app uses, and the build fails if one is missing, given twice, or linked to from the page without existing. Write the answers in generic words ("tu lugar", "tus miembros", "profe"), since the page cannot know a gym's vocabulary, and with invented examples only.
 
 ### Uptime
 
