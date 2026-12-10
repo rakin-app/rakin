@@ -425,6 +425,8 @@ It is the email the job would send, from the figures kept on the 1st, through th
 
 Logs rotate at 5 × 20 MB per container.
 
+**A member writes to the company** (#375) at `soporte@` or `hola@` to see, fix or delete their data: the gym answers it, not the company. Ask which gym, never search for them, and forward it to the gym's privacy email within one business day, as [member requests](member-requests.md) says. Each one is tracked in `rakin-app/ops` until the gym confirms it answered.
+
 **Minors with no guardian** (#368). Run once on staging and on production after the release that adds "Falta apoderado", and again after any import from before it:
 
 ```sh

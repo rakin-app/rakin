@@ -241,7 +241,9 @@ The company receives mail at `soporte@` and `hola@` (Cloudflare Email Routing, `
 - a way to tell which gym the member belongs to without revealing other gyms;
 - the legal deadline, tracked.
 
-Gap: #375.
+The procedure is now [member-requests.md](member-requests.md) (#375): the member names the gym, the company never searches for them, forwards within one business day and tracks the gym's 30 days in `rakin-app/ops`.
+
+Gap: #375 (closed).
 
 ## Gaps and issues
 
