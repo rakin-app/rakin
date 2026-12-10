@@ -180,6 +180,23 @@ better first-steps list plus help on the screens themselves (a line in each empt
 a closed "¿Qué es esto?" beside the hard choices), with the copy for each screen. Its
 build tickets are #573 to #577.
 
+## Charging gyms (#565)
+
+[platform-billing.md](platform-billing.md) plans how hosted Rakin charges gyms:
+- **The processor:** Mercado Pago Suscripciones, with Flow as the fallback. Stripe is
+  out, because Chile is unsupported. Rakin issues its own factura through a DTE provider.
+- **The plan:** one plan, monthly or yearly at 10× the monthly price, with prices
+  including IVA.
+- **The trial:** two months with a card on file.
+- **Approval:** a human approves each gym in the panel.
+- **When a gym stops paying:** past due, then read-only after 15 days, then a
+  suspension by hand.
+- **For the lawyer and the accountant:** retracto, cancellation and the tax-document
+  questions are framed for them.
+- **For the owner:** what the SpA must set up first.
+
+Its build tickets are #599 to #606.
+
 ## Contrast (WCAG 2.1 AA)
 
 `frontend/src/styles/tokens.test.ts` checks every pair in every theme.
