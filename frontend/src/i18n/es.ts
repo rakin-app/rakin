@@ -68,6 +68,9 @@ export const es = {
     myPage: 'Mi página',
     // A coach's phone (#358): the top bar's menu with "Cerrar sesión".
     account: 'Cuenta',
+    // Ajustes > Cuenta for staff with no Ajustes, holding a role members see (#312):
+    // where they choose the contact shown with it.
+    myRoles: 'Tus cargos',
     // The public uptime page (#519), in a new tab: every staff role, never a member.
     status: 'Estado del servicio',
     statusLine: 'Revisa aquí si Rakin está funcionando.',
@@ -2378,6 +2381,27 @@ export const es = {
         setup: 'Ver primeros pasos',
         get setupLine() {
           return `La lista para configurar tu ${w.place}, en Hoy.`
+        },
+        // The signed-in person's own appointments, and the contact they show with each
+        // one members see (#312). Only they choose it.
+        appointments: {
+          title: 'Tus cargos',
+          get intro() {
+            return `Los cargos visibles aparecen en la página de tus ${w.members}, con tu nombre. Tu correo o tu teléfono, solo si lo eliges aquí.`
+          },
+          // As Equipo writes a term: `until` is the first day without it.
+          term: (from: string, until: string | null) => (until ? `${from} – ${until}` : `desde ${from}`),
+          get hidden() {
+            return `No visible para tus ${w.members}`
+          },
+          contact: (title: string) => `Contacto visible como ${title}`,
+          none: 'Solo mi nombre',
+          email: 'Mi correo',
+          phone: 'Mi teléfono',
+          noEmail: 'Para mostrar tu correo, pide que lo registren en tu ficha.',
+          noPhone: 'Para mostrar tu teléfono, pide que lo registren en tu ficha.',
+          error: 'No pudimos cargar tus cargos.',
+          failed: 'No pudimos guardar tu elección. Inténtalo de nuevo.',
         },
       },
       loading: 'Cargando…',
@@ -4946,6 +4970,16 @@ export const es = {
       // Older material, a page at a time (#548).
       older: 'Ver material anterior',
     },
+    // "Directiva y equipo" (#312): who holds the gym's public roles today, with the
+    // contact each chose to share.
+    board: {
+      title: 'Directiva y equipo',
+      // A public role nobody holds today.
+      vacant: 'Sin designar',
+      email: (name: string) => `Escribir a ${name}`,
+      phone: (name: string) => `Llamar a ${name}`,
+      error: 'No pudimos cargar la directiva.',
+    },
     classes: {
       title: 'Mis clases',
       // A dependent's, on a guardian's page.
@@ -5165,6 +5199,10 @@ export const es = {
       'Contactarte por WhatsApp y correo: avisos, recordatorios de pago y links de acceso.',
       'Tu seguridad mientras entrenas.',
     ],
+    // The officers shown on the student page (#312, Directiva y equipo).
+    get officers() {
+      return `${w.ThePlace} puede mostrar a sus ${w.members} el nombre y el cargo de quienes integran su directiva y su equipo. Su teléfono o correo, solo si cada uno decide compartirlo.`
+    },
     purposeAfter: 'No vendemos tus datos ni los usamos para publicidad.',
     basisTitle: '¿Con qué base legal?',
     get basis() {

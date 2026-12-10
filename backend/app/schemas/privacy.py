@@ -8,7 +8,7 @@ from app.domain.vocabulary import DEFAULT, Vocabulary
 # (`frontend/src/api/privacy.ts`), which keeps the text, and a test holds the two
 # equal. What someone accepts names it (#370), so a form showing an older text is
 # refused.
-TEMPLATE_UPDATED_ON = date(2026, 11, 15)
+TEMPLATE_UPDATED_ON = date(2026, 12, 8)
 
 
 class PrivacyNotice(BaseModel):

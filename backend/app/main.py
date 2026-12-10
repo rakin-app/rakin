@@ -10,6 +10,7 @@ from app.api import (
     attendance,
     blobs,
     block_kinds,
+    board,
     check_in,
     class_tags,
     class_types,
@@ -161,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(consent.mine)
     app.include_router(me.router)
     app.include_router(my_data.router)
+    app.include_router(board.router)
     app.include_router(proofs.router)
     app.include_router(plans.router)
     app.include_router(programs.router)

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Activity } from '../api/activities'
+import type { MyAppointments } from '../api/board'
 import type { GymSettings } from '../api/gym'
 import type { Program } from '../api/people'
 import type { AnchorMoves, Plan, PlanMembership } from '../api/plans'
@@ -114,6 +115,8 @@ type Stub = {
   firstWords?: Vocabulary
   // A monthly plan's anchor change quoted (#547); by default one member it would move.
   anchorQuote?: AnchorMoves
+  // The signed-in person's appointments (#312); by default none.
+  appointments?: MyAppointments
   // Every read of the plans after the first never answers (#558): what the list shows
   // after a save is the save's own answer.
   holdPlans?: boolean
@@ -144,8 +147,10 @@ function stubApi({
   firstWords,
   anchorQuote = ON_MONTHLY,
   holdPlans = false,
+  appointments = { appointments: [], has_email: false, has_phone: false },
 }: Stub = {}) {
   const calls: Call[] = []
+  let mine = appointments
   let current = SETTINGS
   let taught = activities
   let list: Plan[] = listed
@@ -184,6 +189,16 @@ function stubApi({
           vocabulary: current.vocabulary,
         },
       }
+    }
+    if (path === '/api/me/appointments') return { body: mine }
+    const chosen = /^\/api\/me\/appointments\/([^/]+)\/contact$/.exec(path)?.[1]
+    if (chosen && method === 'PUT') {
+      const contact = body.public_contact as MyAppointments['appointments'][number]['public_contact']
+      mine = {
+        ...mine,
+        appointments: mine.appointments.map((a) => (a.id === chosen ? { ...a, public_contact: contact } : a)),
+      }
+      return { status: 204 }
     }
     if (path === '/api/activities' && method === 'GET') return { body: taught }
     if (path === '/api/activities' && method === 'POST') {
@@ -415,6 +430,46 @@ describe('Ajustes', () => {
     const account = await screen.findByRole('region', { name: copy.account.title })
     await within(account).findByText('Carla Soto')
     expect(within(account).queryByRole('link', { name: es.nav.myPage })).not.toBeInTheDocument()
+  })
+
+  it('lets an officer choose the contact members see with each public role, and nothing by default (#312)', async () => {
+    const calls = stubApi({
+      role: 'coach',
+      appointments: {
+        appointments: [
+          { id: 'st-coach', title_name: 'Coach', public: true, starts_on: '2026-03-01', ends_on: null, public_contact: null },
+          { id: 'st-admin', title_name: 'Administrador', public: false, starts_on: '2026-03-01', ends_on: '2027-03-01', public_contact: null },
+        ],
+        has_email: true,
+        has_phone: false,
+      },
+    })
+    renderAt('/admin/ajustes/cuenta')
+    const words = copy.account.appointments
+
+    const mine = within(await screen.findByRole('region', { name: words.title }))
+    const choice = within(mine.getByRole('group', { name: words.contact('Coach') }))
+    expect(choice.getByRole('button', { name: words.none })).toHaveAttribute('aria-pressed', 'true')
+    // No phone on record: not offered, and it says how to get one there.
+    expect(choice.queryByRole('button', { name: words.phone })).not.toBeInTheDocument()
+    expect(mine.getByText(words.noPhone)).toBeInTheDocument()
+    // A role members do not see offers nothing to share.
+    expect(mine.queryByRole('group', { name: words.contact('Administrador') })).not.toBeInTheDocument()
+    expect(mine.getByText(new RegExp(words.hidden))).toBeInTheDocument()
+
+    await userEvent.click(choice.getByRole('button', { name: words.email }))
+
+    await waitFor(() => expect(choice.getByRole('button', { name: words.email })).toHaveAttribute('aria-pressed', 'true'))
+    expect(calls).toContainEqual({ method: 'PUT', path: '/api/me/appointments/st-coach/contact', body: { public_contact: 'email' } })
+  })
+
+  it('shows no "Tus cargos" to someone who holds no role, the titular among them', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/cuenta')
+
+    const account = await screen.findByRole('region', { name: copy.account.title })
+    await within(account).findByText('Carla Soto')
+    expect(screen.queryByRole('region', { name: copy.account.appointments.title })).not.toBeInTheDocument()
   })
 
   it('tells an admin whose role was taken away that the section is not theirs', async () => {

@@ -48,6 +48,8 @@ De ti, cuando te inscribes o actualizas tus datos. Si eres menor de edad, de tu 
 - Contactarte por correo [Según configuración: y WhatsApp]: avisos, recordatorios de pago y links de acceso.
 - Recordarte que te esperamos si dejas de venir.
 
+[Por gimnasio: nombre del gimnasio] puede mostrar a sus alumnos el nombre y el cargo de quienes integran su directiva y su equipo. Su teléfono o correo, solo si cada uno decide compartirlo.
+
 No vendemos tus datos ni los usamos para publicidad.
 
 ### ¿Con qué base legal?

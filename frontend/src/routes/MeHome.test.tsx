@@ -2,6 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Board } from '../api/board'
 import type { MyClasses, TagHours } from '../api/classTags'
 import type { PersonTime } from '../api/matTime'
 import type { BankAccount, Dependent, MyPage, MyPayment } from '../api/me'
@@ -77,6 +78,9 @@ function materialPage(url: URL) {
   return { items, next: from + limit < material.length ? items[items.length - 1]!.id : null }
 }
 
+// What `/api/me/board` answers (#312): nobody unless a test says.
+let board: Board = { officers: [], vacant: [] }
+
 const hoursOf = (tags: TagHours['tags'], untagged = 0): TagHours => ({
   first_day: `${YEAR}-11-01`,
   last_day: `${YEAR}-11-30`,
@@ -133,6 +137,7 @@ function stubPage(
       if (url.pathname === '/api/me/requirements') return Response.json(requirements)
       if (url.pathname === '/api/me/dependents') return Response.json(dependents)
       if (url.pathname === '/api/me/material') return Response.json(materialPage(url))
+      if (url.pathname === '/api/me/board') return Response.json(board)
       const theirs = /^\/api\/me\/dependents\/([^/]+)\/time$/.exec(url.pathname)?.[1]
       if (theirs && dependentTime[theirs]) return Response.json(dependentTime[theirs])
       if (url.pathname === '/api/me/role') {
@@ -155,6 +160,46 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   material = []
+  board = { officers: [], vacant: [] }
+})
+
+describe('Directiva y equipo (#312)', () => {
+  it('lists who holds each public role, with only the contact each shared', async () => {
+    board = {
+      officers: [
+        { name: 'Ana Prueba', titles: ['Presidenta', 'Coach'], email: null, phone: '+56987654321' },
+        { name: 'Beto Prueba', titles: ['Tesorero'], email: 'beto@example.com', phone: null },
+        { name: 'Caro Prueba', titles: ['Coach'], email: null, phone: null },
+      ],
+      vacant: ['Secretario'],
+    }
+    stubPage(diego())
+    renderMe()
+
+    const section = within(await screen.findByRole('region', { name: copy.board.title }))
+    expect(section.getByText('Presidenta · Coach')).toBeInTheDocument()
+    expect(section.getByRole('link', { name: copy.board.phone('Ana Prueba') })).toHaveAttribute('href', 'tel:+56987654321')
+    expect(section.getByText('+56 9 8765 4321')).toBeInTheDocument()
+    expect(section.getByRole('link', { name: copy.board.email('Beto Prueba') })).toHaveAttribute(
+      'href',
+      'mailto:beto@example.com',
+    )
+    // Caro shared nothing: a name and a role, no link.
+    expect(section.getAllByRole('link')).toHaveLength(2)
+    expect(section.getByText('Caro Prueba')).toBeInTheDocument()
+    expect(section.getByText('Secretario')).toBeInTheDocument()
+    expect(section.getByText(copy.board.vacant)).toBeInTheDocument()
+  })
+
+  it('shows no section when nobody holds a public role', async () => {
+    board = { officers: [], vacant: ['Presidente'] }
+    stubPage(diego())
+    renderMe()
+
+    await screen.findByRole('region', { name: copy.next.title })
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/me/board', expect.anything()))
+    expect(screen.queryByRole('region', { name: copy.board.title })).not.toBeInTheDocument()
+  })
 })
 
 describe('Material de estudio (#537)', () => {
