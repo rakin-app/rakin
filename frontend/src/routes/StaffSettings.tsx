@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { holds, myAccessQuery, type Access, type Permission } from '../api/me'
 import { duplicateOf } from '../api/people'
@@ -880,6 +880,14 @@ function InviteForm({
   const formRef = useFocusOnOpen<HTMLFormElement>()
   const refuse = useRefusal(formRef)
   const rolesError = useId()
+  // With no role to give, there is no checkbox to mark: the Cargos group itself is
+  // focused, described by the error. A group cannot be `aria-invalid`, so it is
+  // focused here rather than found by `useRefusal`.
+  const rolesGroup = useRef<HTMLFieldSetElement>(null)
+  const [groupRefused, setGroupRefused] = useState(0)
+  useEffect(() => {
+    if (groupRefused) rolesGroup.current?.focus()
+  }, [groupRefused])
 
   const save = useSubmit({
     // The optional ones only when typed: an empty RUT or phone is none, not an invalid one.
@@ -917,7 +925,8 @@ function InviteForm({
     event.preventDefault()
     if (roles.length === 0) {
       setRolesNeeded(true)
-      refuse()
+      if (choices.length > 0) refuse()
+      else setGroupRefused((count) => count + 1)
       return
     }
     save.mutate()
@@ -957,12 +966,11 @@ function InviteForm({
           />
         )}
       </Field>
-      {/* With no role to tick, the group itself is what is refused, and focused. */}
       <fieldset
+        ref={rolesGroup}
         className="team__permissions"
         aria-describedby={cx('invite-roles-hint', rolesNeeded && rolesError)}
-        aria-invalid={rolesNeeded && choices.length === 0 ? true : undefined}
-        tabIndex={rolesNeeded && choices.length === 0 ? -1 : undefined}
+        tabIndex={choices.length === 0 ? -1 : undefined}
       >
         <legend className="settings__legend">{copy.form.roles}</legend>
         <p className="settings__detail" id="invite-roles-hint">

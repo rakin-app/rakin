@@ -463,6 +463,28 @@ describe('Ajustes: Equipo, Invitar', () => {
     expect(within(invite).getAllByRole('checkbox').map((c) => c.closest('label')?.textContent)).toEqual(['Coach'])
   })
 
+  it('focuses the Cargos group, read with its error, when there is no role to give (#596)', async () => {
+    const calls = stubApi({
+      role: 'admin',
+      answers: {
+        'GET /api/titles': {
+          body: { titles: roles('admin').map((title) => ({ ...title, manageable: false })), setup_pending: false },
+        },
+      },
+    })
+    renderAt('/admin/ajustes/equipo')
+
+    const invite = await openInvite()
+    expect(within(invite).queryByRole('checkbox')).not.toBeInTheDocument()
+    await userEvent.click(within(invite).getByRole('button', { name: copy.submit }))
+
+    const group = within(invite).getByRole('group', { name: form.roles })
+    expect(group).toHaveFocus()
+    expect(group).toHaveAccessibleDescription(`${copy.panel.noneToGive} ${form.rolesNeeded}`)
+    expect(group).not.toHaveAttribute('aria-invalid')
+    expect(posts(calls)).toEqual([])
+  })
+
   it('invites once for a double tap on Enviar invitación (#204)', async () => {
     const calls = stubApi()
     renderAt('/admin/ajustes/equipo')
