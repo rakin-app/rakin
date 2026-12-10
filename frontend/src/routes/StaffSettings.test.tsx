@@ -319,9 +319,24 @@ describe('Ajustes: Equipo, Personas', () => {
     await userEvent.click(within(add).getByRole('button', { name: copy.panel.appoint }))
 
     expect(await within(add).findByText(copy.panel.overlaps)).toBeInTheDocument()
+    // Both dates are refused, and the first takes focus, read with the error (#596).
+    const from = within(add).getByLabelText(copy.panel.from)
+    expect(from).toHaveFocus()
+    expect(from).toHaveAccessibleDescription(copy.panel.overlaps)
+    expect(within(add).getByLabelText(copy.panel.until)).toHaveAccessibleDescription(
+      `${copy.panel.untilHint} ${copy.panel.overlaps}`,
+    )
     expect(posts(calls)).toEqual([
       { method: 'POST', path: '/api/staff/c/appointments', body: { title_id: 't-coach', starts_on: today() } },
     ])
+  })
+
+  it("opens a person's panel with Agregar cargo's role focused (#596)", async () => {
+    stubApi()
+    renderAt('/admin/ajustes/equipo')
+
+    const add = within(await open('Beto')).getByRole('form', { name: copy.panel.add })
+    expect(within(add).getByLabelText(copy.panel.role)).toHaveFocus()
   })
 
   it('lets an admin open only the coach, and give only the roles they may', async () => {
@@ -413,9 +428,12 @@ describe('Ajustes: Equipo, Invitar', () => {
     await userEvent.type(within(invite).getByLabelText(form.phone), '9 4444 4444')
     await userEvent.type(within(invite).getByLabelText(form.email), 'pedro@example.cl')
     expect(within(invite).getByLabelText(form.from)).toHaveValue(today())
-    // At least one role.
+    // At least one role: refused, the first role takes focus and says so (#596).
     await userEvent.click(within(invite).getByRole('button', { name: copy.submit }))
-    expect(await within(invite).findByRole('alert')).toHaveTextContent(form.rolesNeeded)
+    const first = within(invite).getByRole('checkbox', { name: 'Administrador' })
+    expect(first).toHaveFocus()
+    expect(first).toBeInvalid()
+    expect(first).toHaveAccessibleDescription(`${form.seesAdmin} ${form.rolesNeeded}`)
     expect(posts(calls)).toEqual([])
 
     await userEvent.click(within(invite).getByRole('checkbox', { name: 'Coach' }))
@@ -443,6 +461,28 @@ describe('Ajustes: Equipo, Invitar', () => {
 
     const invite = await openInvite()
     expect(within(invite).getAllByRole('checkbox').map((c) => c.closest('label')?.textContent)).toEqual(['Coach'])
+  })
+
+  it('focuses the Cargos group, read with its error, when there is no role to give (#596)', async () => {
+    const calls = stubApi({
+      role: 'admin',
+      answers: {
+        'GET /api/titles': {
+          body: { titles: roles('admin').map((title) => ({ ...title, manageable: false })), setup_pending: false },
+        },
+      },
+    })
+    renderAt('/admin/ajustes/equipo')
+
+    const invite = await openInvite()
+    expect(within(invite).queryByRole('checkbox')).not.toBeInTheDocument()
+    await userEvent.click(within(invite).getByRole('button', { name: copy.submit }))
+
+    const group = within(invite).getByRole('group', { name: form.roles })
+    expect(group).toHaveFocus()
+    expect(group).toHaveAccessibleDescription(`${copy.panel.noneToGive} ${form.rolesNeeded}`)
+    expect(group).not.toHaveAttribute('aria-invalid')
+    expect(posts(calls)).toEqual([])
   })
 
   it('invites once for a double tap on Enviar invitación (#204)', async () => {
@@ -475,6 +515,26 @@ describe('Ajustes: Equipo, Invitar', () => {
 
     expect(await within(invite).findByText(copy.invalid)).toBeInTheDocument()
     expect(within(invite).getByLabelText(form.email)).toHaveAccessibleDescription(`${form.emailHint} ${message}`)
+    // Refused, the field that says why takes focus (#596).
+    expect(within(invite).getByLabelText(form.email)).toHaveFocus()
+  })
+
+  it('opens with Nombre focused and in view (#596)', async () => {
+    stubApi()
+    renderAt('/admin/ajustes/equipo')
+    await section()
+
+    // jsdom has no scrollIntoView: one for this test alone.
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const invite = await openInvite()
+      expect(within(invite).getByLabelText(form.name)).toHaveFocus()
+      expect(scrolled).toHaveBeenCalledOnce()
+      expect(scrolled.mock.contexts[0]).toBe(invite)
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 
   it('maps a refused email to its field', async () => {
@@ -501,6 +561,8 @@ describe('Ajustes: Equipo, Cargos', () => {
     const region = await cargos()
     await userEvent.click(within(region).getByRole('button', { name: copy.titles.add }))
     const draft = within(region).getByRole('form', { name: copy.titles.form.title })
+    // Opened, its Nombre takes focus (#596).
+    expect(within(draft).getByLabelText(copy.titles.form.name)).toHaveFocus()
     await userEvent.type(within(draft).getByLabelText(copy.titles.form.name), 'Tesorera')
     await userEvent.click(within(draft).getByRole('checkbox', { name: new RegExp(`^${copy.titles.form.public}`) }))
     await userEvent.click(within(draft).getByRole('checkbox', { name: new RegExp(`^${copy.permissions.money_write}`) }))
@@ -526,9 +588,14 @@ describe('Ajustes: Equipo, Cargos', () => {
     await userEvent.click(within(coach).getByRole('checkbox', { name: new RegExp(`^${copy.permissions.expenses_read}`) }))
     await userEvent.click(within(coach).getByRole('button', { name: copy.titles.save }))
 
-    expect(within(coach).getByText(copy.titles.widens(copy.titles.holders(1), 'ver gastos'))).toBeInTheDocument()
+    const warning = copy.titles.widens(copy.titles.holders(1), 'ver gastos')
+    expect(within(coach).getByText(warning)).toBeInTheDocument()
+    // Held back, the confirming button takes focus and is read with the warning (#596).
+    const confirm = within(coach).getByRole('button', { name: copy.titles.widensConfirm })
+    expect(confirm).toHaveFocus()
+    expect(confirm).toHaveAccessibleDescription(warning)
     expect(posts(calls)).toEqual([])
-    await userEvent.click(within(coach).getByRole('button', { name: copy.titles.widensConfirm }))
+    await userEvent.click(confirm)
 
     expect(await screen.findByRole('status')).toHaveTextContent(copy.titles.saved('Coach'))
     expect(posts(calls)).toEqual([
@@ -538,6 +605,25 @@ describe('Ajustes: Equipo, Cargos', () => {
         body: { name: 'Coach', permissions: ['expenses_read', 'members_add', 'attendance'], public: true },
       },
     ])
+  })
+
+  it('opens a role with its Nombre focused, and focuses it again when the name is taken (#596)', async () => {
+    stubApi({ answers: { 'PATCH /api/titles/t-coach': { status: 409, body: { detail: 'x' } } } })
+    renderAt('/admin/ajustes/equipo')
+
+    const region = await cargos()
+    await userEvent.click(await rowButton(region, 'Coach'))
+    const coach = within(region).getByRole('form', { name: 'Coach' })
+    const name = within(coach).getByLabelText(copy.titles.form.name)
+    expect(name).toHaveFocus()
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Administrador')
+    await userEvent.click(within(coach).getByRole('button', { name: copy.titles.save }))
+
+    expect(await within(coach).findByText(copy.titles.nameTaken)).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    expect(name).toBeInvalid()
+    expect(name).toHaveAccessibleDescription(`${copy.titles.form.nameHint} ${copy.titles.nameTaken}`)
   })
 
   it('disables a permission the editor lacks, and opens only the roles they may change', async () => {
