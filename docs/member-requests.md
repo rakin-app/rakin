@@ -38,7 +38,7 @@ soporte@rakin.app
 
 **Within 1 business day** of receiving it, or of the member naming the gym (clause 11).
 
-1. **Find the gym's privacy email.** It is on the gym's public privacy notice, `https://<slug>.rakin.app/privacidad`, which shows what the owner set in **Ajustes › Gimnasio › Datos de privacidad** (*Correo para solicitudes sobre datos personales*). If the gym has not set one, use its titular's email, and its breach contact from the password manager ([incident response](incident-response.md#gym-breach-contacts)) as a copy.
+1. **Find the gym's privacy email.** It is on the gym's public privacy notice, `https://<slug>.rakin.app/privacidad`, which shows what the owner set in **Ajustes › Gimnasio › Datos de privacidad** (the tab is named with the gym's own word, so it may read Academia, Club or Dojo) (*Correo para solicitudes sobre datos personales*). If the gym has not set one, use its titular's email, and its breach contact from the password manager ([incident response](incident-response.md#gym-breach-contacts)) as a copy.
 2. **Forward the member's whole message**, as received, with the template below. Do not summarise it or leave parts out: what they asked is the gym's to read.
 3. **Tell the member**, with the second template. Name the gym and the date it was forwarded, and nothing else about it.
 4. **Open the row** (§3).
@@ -105,7 +105,7 @@ A request about a minor comes from the guardian: forward it the same way. A requ
 | Gym → member, a temporary block | 2 business days | art. 11 |
 | Company → gym, work Rakin cannot do yet | within the gym's own deadline | DPA clause 11 |
 
-The gym's clock starts when the request lands with it, not when it reached the company. Rights may be exercised before any controller (art. 10), and the company is not one, which is why it forwards at once.
+The gym's clock starts when the request lands with it, not when it reached the company, which is why the company forwards at once.
 
 **Track each request** until the gym says it answered, in the private `rakin-app/ops` repo, as an issue labelled `member-request`. Never in this public repo. Like the [breach record](incident-response.md#7-the-record), it holds the gym's slug, dates and kinds, never the member's name, RUT or email (the mailbox thread has those):
 
