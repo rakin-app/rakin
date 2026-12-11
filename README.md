@@ -31,6 +31,7 @@ FastAPI · SQLAlchemy 2 · Alembic · PostgreSQL (row-level security) · Vite SP
 - [Frontend](frontend/README.md): running and checking the SPA
 - [Deploying](docs/deploy.md): the hosted stack, production and staging: provisioning, releases, rollback
 - [Incident response](docs/incident-response.md): a personal-data breach on hosted Rakin: who is on call, the 24-hour notice to each gym, scoping, rotating secrets, the record
+- [Member requests](docs/member-requests.md): a member's request about their data that reaches the company by email: asking which gym, forwarding it within a business day, the deadlines, tracking it
 - [Privacy guard](docs/privacy-guard.md): the checks that keep real members' data, local paths and the owner's private project names out of commits, PRs, issues and comments
 
 ## Run locally
